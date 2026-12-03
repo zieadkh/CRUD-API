@@ -118,3 +118,8 @@ dist
 .pnp.*
 
 # End of https://mrkandreev.name/snippets/gitignore-generator/#Node
+
+# Local editor / AI agent config (not part of the project)
+.vscode/
+.skills/
+AGENTS.md
