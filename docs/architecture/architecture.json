@@ -3,7 +3,7 @@
     "displayName": "Into2Backend",
     "version": "1.0.0",
     "description": "Express 5 + Mongoose REST API (posts CRUD, JWT auth, admin panel) with an EJS page-server frontend.",
-    "generatedAt": "2026-10-18",
+    "generatedAt": "2026-12-03",
     "techStack": {
       "runtime": "Node.js (ESM)",
       "language": "JavaScript",
