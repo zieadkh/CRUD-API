@@ -1,0 +1,689 @@
+{
+  "meta": {
+    "displayName": "Into2Backend",
+    "version": "1.0.0",
+    "description": "Express 5 + Mongoose REST API (posts CRUD, JWT auth, admin panel) with an EJS page-server frontend.",
+    "generatedAt": "2026-10-18",
+    "techStack": {
+      "runtime": "Node.js (ESM)",
+      "language": "JavaScript",
+      "framework": "Express.js 5",
+      "database": "MongoDB + Mongoose 8",
+      "auth": "JWT \u2014 access 15m / refresh 7d",
+      "templating": "EJS"
+    }
+  },
+  "prerequisites": {
+    "description": "No containers, no build step, no migrations. Two Node processes (API :4000, EJS page server :5000) plus a reachable MongoDB database.",
+    "tools": [
+      {
+        "name": "Node.js & npm",
+        "version": ">= 18.0.0",
+        "required": true,
+        "category": "runtime",
+        "description": "Runs the Express 5 API and the EJS page server. package.json uses ESM (\"type\": \"module\")."
+      },
+      {
+        "name": "MongoDB",
+        "version": "6.x or Atlas",
+        "required": true,
+        "category": "database",
+        "description": "Target of Mongoose via MONGODB_URI. The URI carries no database name \u2014 mongoose uses its default db."
+      },
+      {
+        "name": "Git",
+        "version": "2.x+",
+        "required": false,
+        "category": "general",
+        "description": "Only needed to clone the repository."
+      }
+    ],
+    "setupSteps": [
+      {
+        "step": 1,
+        "title": "Create .env at the repository root",
+        "command": "touch .env",
+        "description": "Set PORT=4000, MONGODB_URI, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, JWT_ACCESS_EXPIRES_IN=15m, JWT_REFRESH_EXPIRES_IN=7d. The file must live at the repo root: dotenv.config({ path: './.env' }) is CWD-relative."
+      },
+      {
+        "step": 2,
+        "title": "Install backend dependencies (repo root)",
+        "command": "npm install",
+        "description": "Installs express, mongoose, bcrypt, jsonwebtoken, cors, dotenv and nodemon. Re-run `npm rebuild bcrypt` if the native module was built on another OS/arch."
+      },
+      {
+        "step": 3,
+        "title": "Start the API on port 4000",
+        "command": "npm run dev        # or: npm start",
+        "description": "Always launch from the repo root so ./.env resolves. On connection failure config/database.js calls process.exit(1)."
+      },
+      {
+        "step": 4,
+        "title": "Start the frontend page server on port 5000",
+        "command": "cd frontend && npm install && npm start",
+        "description": "Serves the EJS views at http://localhost:5000 (auth page at /, posts page at /posts)."
+      }
+    ]
+  },
+  "workspaces": [
+    {
+      "id": "frontend",
+      "name": "Frontend (EJS page server)",
+      "type": "frontend",
+      "description": "Server-rendered auth + posts pages; calls the API from the browser with fetch() and a localStorage access token.",
+      "port": 5000,
+      "entrypoint": "frontend/index.js"
+    },
+    {
+      "id": "backend",
+      "name": "Backend API (Express + Mongoose)",
+      "type": "backend",
+      "description": "REST API \u2014 /api/v1/users, /api/v1/posts, /api/v1/admin. Entry: backend/src/index.js (connects Mongo, then listens on PORT).",
+      "port": 4000,
+      "entrypoint": "backend/src/index.js"
+    }
+  ],
+  "infrastructure": [],
+  "dockerDiagram": {
+    "description": "No docker-compose file in this repository \u2014 the API and the frontend are plain Node processes.",
+    "nodes": [],
+    "edges": []
+  },
+  "systemArchitectureDiagram": {
+    "description": "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API directly with fetch(); only /api/v1/admin passes the auth middleware chain. Mongoose is the single data-access layer.",
+    "subgraphs": [
+      {
+        "id": "client_layer",
+        "label": "Client Layer (browser)",
+        "nodes": [
+          {
+            "id": "browser",
+            "label": "Browser \u2014 auth.js / posts.js (fetch + localStorage)",
+            "type": "app"
+          },
+          {
+            "id": "page_server",
+            "label": "EJS Page Server :5000 (frontend/index.js)",
+            "type": "app"
+          }
+        ]
+      },
+      {
+        "id": "api_layer",
+        "label": "API Layer \u2014 Express 5 (backend/src)",
+        "nodes": [
+          {
+            "id": "app_js",
+            "label": "app.js \u2014 CORS + express.json() + router mounts",
+            "type": "app"
+          },
+          {
+            "id": "users_router",
+            "label": "user.route.js (public)",
+            "type": "app"
+          },
+          {
+            "id": "posts_router",
+            "label": "post.route.js (public)",
+            "type": "app"
+          },
+          {
+            "id": "admin_router",
+            "label": "admin.route.js",
+            "type": "app"
+          },
+          {
+            "id": "auth_mw",
+            "label": "verifyAccessToken + requireAdmin",
+            "type": "auth"
+          },
+          {
+            "id": "controllers",
+            "label": "user / post / admin controllers",
+            "type": "app"
+          }
+        ]
+      },
+      {
+        "id": "data_layer",
+        "label": "Data Layer",
+        "nodes": [
+          {
+            "id": "mongoose",
+            "label": "Mongoose models \u2014 User (bcrypt hook), Post",
+            "type": "app"
+          },
+          {
+            "id": "mongodb",
+            "label": "MongoDB (MONGODB_URI)",
+            "type": "database"
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "browser",
+        "to": "page_server",
+        "label": "GET / and /posts \u2014 EJS HTML"
+      },
+      {
+        "from": "browser",
+        "to": "app_js",
+        "label": "fetch() JSON over CORS :4000"
+      },
+      {
+        "from": "app_js",
+        "to": "users_router",
+        "label": "app.use /api/v1/users"
+      },
+      {
+        "from": "app_js",
+        "to": "posts_router",
+        "label": "app.use /api/v1/posts"
+      },
+      {
+        "from": "app_js",
+        "to": "admin_router",
+        "label": "app.use /api/v1/admin"
+      },
+      {
+        "from": "admin_router",
+        "to": "auth_mw",
+        "label": "router.use(mw, mw)"
+      },
+      {
+        "from": "users_router",
+        "to": "controllers",
+        "label": "handler"
+      },
+      {
+        "from": "posts_router",
+        "to": "controllers",
+        "label": "handler"
+      },
+      {
+        "from": "auth_mw",
+        "to": "controllers",
+        "label": "next() when role is admin"
+      },
+      {
+        "from": "controllers",
+        "to": "mongoose",
+        "label": "Model.create / find / findByIdAndUpdate"
+      },
+      {
+        "from": "mongoose",
+        "to": "mongodb",
+        "label": "MONGODB_URI"
+      }
+    ]
+  },
+  "swaggerSchemas": {
+    "matchStatus": "Verified Parity (16/16 Endpoints)",
+    "openapi": "3.0.0",
+    "servedAt": "n/a \u2014 no swagger route in this app",
+    "swaggerUi": null,
+    "securityScheme": "bearerAuth (JWT Bearer Token \u2014 access token only)",
+    "servers": [
+      {
+        "url": "http://localhost:4000",
+        "description": "Local Development Server (PORT in .env)"
+      },
+      {
+        "url": "https://api.into2backend.example",
+        "description": "Production (not deployed in this repo)"
+      }
+    ],
+    "schemas": [
+      {
+        "name": "UserPublic",
+        "description": "id, username, email, role (user|admin), createdAt, updatedAt \u2014 password hash is always excluded"
+      },
+      {
+        "name": "RegisterRequest",
+        "description": "username, email, password (minLength 6)"
+      },
+      {
+        "name": "LoginRequest",
+        "description": "email + password"
+      },
+      {
+        "name": "AuthTokensResponse",
+        "description": "accessToken (15m) + refreshToken (7d) issued by POST /login and POST /refresh"
+      },
+      {
+        "name": "Post",
+        "description": "id, name, description, age (1-150), createdAt, updatedAt"
+      },
+      {
+        "name": "ErrorResponse",
+        "description": "{ message, error? } used by every 4xx/5xx branch"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "id": "users",
+      "name": "Users & Auth",
+      "basePath": "/api/v1/users",
+      "description": "Public authentication endpoints: registration (bcrypt-hashed password), login, stateless logout and refresh-token rotation. No middleware runs on this router \u2014 every route is reachable without a token.",
+      "color": "#6366f1",
+      "icon": "\ud83d\udd10",
+      "files": [
+        "backend/src/routes/user.route.js",
+        "backend/src/controllers/user.controller.js",
+        "backend/src/models/user.model.js"
+      ],
+      "permissions": [],
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/register",
+          "auth": false,
+          "permission": null,
+          "description": "Register a new user \u2014 email is lowercased, password hashed by the pre-save hook (400 on missing fields or duplicate email)",
+          "handler": "registerUser (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/login",
+          "auth": false,
+          "permission": null,
+          "description": "Verify email + password and issue an accessToken (15m) and refreshToken (7d) pair",
+          "handler": "loginUser (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/logout",
+          "auth": false,
+          "permission": null,
+          "description": "Stateless logout \u2014 nothing is revoked server-side, the client just discards both tokens",
+          "handler": "logoutuser (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/refresh",
+          "auth": false,
+          "permission": null,
+          "description": "Rotate both tokens from a valid refreshToken (401 on invalid/expired, 404 if the user is gone)",
+          "handler": "refreshAccessToken (backend/src/controllers/user.controller.js)"
+        }
+      ]
+    },
+    {
+      "id": "posts",
+      "name": "Posts",
+      "basePath": "/api/v1/posts",
+      "description": "Public CRUD over the Post collection. The frontend posts page consumes GET /getPosts; update/delete take a :id route parameter. Also unauthenticated.",
+      "color": "#0ea5e9",
+      "icon": "\ud83d\udcdd",
+      "files": [
+        "backend/src/routes/post.route.js",
+        "backend/src/controllers/post.controller.js",
+        "backend/src/models/post.model.js"
+      ],
+      "permissions": [],
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/create",
+          "auth": false,
+          "permission": null,
+          "description": "Create a post from name, description and age (400 when a field is missing)",
+          "handler": "createPost (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/getPosts",
+          "auth": false,
+          "permission": null,
+          "description": "Return every post in the collection \u2014 consumed by the frontend posts page",
+          "handler": "getPosts (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/update/:id",
+          "auth": false,
+          "permission": null,
+          "description": "Update arbitrary fields of an existing post (400 empty body, 404 unknown id)",
+          "handler": "updatePost (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/delete/:id",
+          "auth": false,
+          "permission": null,
+          "description": "Delete a post by id (404 when no document matches)",
+          "handler": "deletePost (backend/src/controllers/post.controller.js)"
+        }
+      ]
+    },
+    {
+      "id": "admin",
+      "name": "Admin",
+      "basePath": "/api/v1/admin",
+      "description": "Admin-only management API. The whole router sits behind verifyAccessToken + requireAdmin (Authorization: Bearer token and user.role === 'admin'). PATCH /users/:id strips role and password to prevent privilege escalation.",
+      "color": "#f59e0b",
+      "icon": "\ud83d\udee1\ufe0f",
+      "files": [
+        "backend/src/routes/admin.route.js",
+        "backend/src/controllers/admin.controller.js",
+        "backend/src/middleware/auth.middleware.js",
+        "backend/src/models/user.model.js",
+        "backend/src/models/post.model.js"
+      ],
+      "permissions": [
+        "admin:manage"
+      ],
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/users",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "List all users with the password hash stripped",
+          "handler": "getUsers (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "GET",
+          "path": "/users/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Fetch one user by id, password excluded (404 when missing)",
+          "handler": "getUserById (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/users/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Update user fields with validators on \u2014 role and password are explicitly stripped so an admin cannot escalate or reset passwords here",
+          "handler": "updateUser (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/users/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Delete a user document permanently",
+          "handler": "deleteUser (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "GET",
+          "path": "/posts",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "List every post from the admin scope",
+          "handler": "getAllPosts (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "GET",
+          "path": "/posts/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Fetch a single post by id (404 when missing)",
+          "handler": "getPostById (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/posts/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Update a post by id with schema validators enabled (400 empty body)",
+          "handler": "updatePostById (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/posts/:id",
+          "auth": true,
+          "permission": "admin:manage",
+          "description": "Delete a post by id (404 when missing)",
+          "handler": "deletePostById (backend/src/controllers/admin.controller.js)",
+          "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        }
+      ]
+    }
+  ],
+  "systemEndpoints": [],
+  "coreLayer": {
+    "security": [
+      {
+        "name": "CORS",
+        "file": "backend/src/app.js",
+        "description": "app.use(cors()) with default (all-origin) options so the :5000 frontend can call the API."
+      },
+      {
+        "name": "JSON Body Parser",
+        "file": "backend/src/app.js",
+        "description": "express.json() \u2014 every POST/PATCH payload is parsed as application/json."
+      },
+      {
+        "name": "JWT Verification",
+        "file": "backend/src/middleware/auth.middleware.js",
+        "description": "verifyAccessToken validates the Bearer token with JWT_ACCESS_SECRET and reloads the user (401 on missing/invalid/expired token or deleted user)."
+      },
+      {
+        "name": "Role Guard",
+        "file": "backend/src/middleware/auth.middleware.js",
+        "description": "requireAdmin rejects any user whose role !== 'admin' with 403."
+      },
+      {
+        "name": "Password Hashing",
+        "file": "backend/src/models/user.model.js",
+        "description": "bcrypt cost-10 hash in a pre('save') hook (fires only when the password changed); comparePassword() is the instance method used at login."
+      }
+    ],
+    "middleware": [
+      {
+        "name": "verifyAccessToken",
+        "file": "backend/src/middleware/auth.middleware.js",
+        "description": "Reads Authorization: Bearer <accessToken>, verifies it, loads the user without the password hash into req.user.",
+        "guards": [
+          "Authorization: Bearer header present",
+          "JWT signature + expiry valid",
+          "User still exists (req.user)",
+          "401 Unauthenticated on failure"
+        ]
+      },
+      {
+        "name": "requireAdmin",
+        "file": "backend/src/middleware/auth.middleware.js",
+        "description": "Second middleware on the admin router; runs after verifyAccessToken.",
+        "guards": [
+          "req.user.role === 'admin'",
+          "403 Forbidden otherwise",
+          "Admin role is set manually in MongoDB (no promote endpoint)"
+        ]
+      }
+    ],
+    "services": [
+      {
+        "name": "MongoDB Connection",
+        "file": "backend/src/config/database.js",
+        "description": "mongoose.connect(MONGODB_URI) awaited before app.listen; process.exit(1) on failure. DB_NAME in config/constants.js is defined but never used.",
+        "exports": [
+          "connectDB"
+        ]
+      },
+      {
+        "name": "JWT Token Service",
+        "file": "backend/src/controllers/user.controller.js",
+        "description": "generateAccessToken (payload id/email/username, 15m) and generateRefreshToken (payload id, 7d); both rotate on /refresh.",
+        "exports": [
+          "generateAccessToken",
+          "generateRefreshToken"
+        ]
+      },
+      {
+        "name": "Mongoose Models",
+        "file": "backend/src/models/",
+        "description": "User (unique lowercased username/email, role enum user|admin, timestamps) and Post (name, description, age 1-150, timestamps).",
+        "exports": [
+          "User",
+          "Post"
+        ]
+      }
+    ]
+  },
+  "dataFlow": {
+    "requestPipeline": [
+      {
+        "step": "HTTP request hits the Express app",
+        "detail": "backend/src/app.js \u2014 Node.js http server created by app.listen(PORT) in index.js after connectDB() resolves."
+      },
+      {
+        "step": "Global middleware: cors() then express.json()",
+        "detail": "CORS headers are added for every origin; JSON bodies are parsed into req.body. There is no helmet, rate limiting or request logger.",
+        "coreRef": "security"
+      },
+      {
+        "step": "Router matched by mount path",
+        "detail": "/api/v1/users, /api/v1/posts or /api/v1/admin \u2192 the router registered in app.js. Route params such as :id land on req.params."
+      },
+      {
+        "step": "Auth middleware \u2014 only for /api/v1/admin",
+        "detail": "verifyAccessToken requires Authorization: Bearer <accessToken>, verifies it with JWT_ACCESS_SECRET and loads the user into req.user (401 otherwise). Users and posts routers skip this step entirely.",
+        "coreRef": "middleware"
+      },
+      {
+        "step": "Role guard \u2014 requireAdmin",
+        "detail": "Returns 403 unless req.user.role === 'admin'. Public routes fall through straight to the controller.",
+        "coreRef": "middleware"
+      },
+      {
+        "step": "Controller handler runs the business checks",
+        "detail": "Field presence and emptiness checks, duplicate-email lookup, 404 lookups \u2014 each handler wraps its own try/catch.",
+        "coreRef": "services"
+      },
+      {
+        "step": "Mongoose executes the database operation",
+        "detail": "create / find / findById / findByIdAndUpdate / findByIdAndDelete against the MONGODB_URI cluster (admin user reads use .select('-password')).",
+        "coreRef": "services"
+      },
+      {
+        "step": "JSON response returned",
+        "detail": "res.status(...).json({ message, ... }) \u2014 201 created, 200 ok, 400 validation, 401/403 auth, 404 not found, 500 server error."
+      }
+    ],
+    "errorPipeline": [
+      "Controller or middleware throws (or a validation branch returns early)",
+      "The handler's own try/catch responds with res.status(4xx|500).json({ message, error })",
+      "MongoDB connection failure is caught in config/database.js and calls process.exit(1)",
+      "No global Express error handler is registered \u2014 an error thrown outside a try/catch reaches Express 5's default handler"
+    ],
+    "tenantIsolation": "Single-tenant application: there is no tenant or organisation scoping. Isolation is per-user only through JWT identity on admin routes; public user/post routes are shared world-readable/writable."
+  },
+  "permissions": {
+    "description": "RBAC permission catalog and endpoint mapping.",
+    "catalog": [
+      "admin:manage",
+      "public"
+    ],
+    "details": [
+      {
+        "slug": "public",
+        "module": "Users & Auth",
+        "action": "SYSTEM SCOPE",
+        "endpoints": [
+          {
+            "method": "POST",
+            "path": "/api/v1/users/register"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/users/login"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/users/logout"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/users/refresh"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/posts/create"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/posts/getPosts"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/posts/update/:id"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/posts/delete/:id"
+          }
+        ],
+        "adminPages": [
+          "Auth page (frontend /)",
+          "Posts page (frontend /posts)"
+        ],
+        "description": "Endpoints reachable without any token."
+      },
+      {
+        "slug": "admin:manage",
+        "module": "Admin",
+        "action": "ROLE CHECK",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/admin/users"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/admin/users/:id"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/admin/users/:id"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/admin/users/:id"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/admin/posts"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/admin/posts/:id"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/admin/posts/:id"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/admin/posts/:id"
+          }
+        ],
+        "adminPages": [
+          "Admin API \u2014 users",
+          "Admin API \u2014 posts"
+        ],
+        "expressions": [
+          "req.user.role === 'admin' (requireAdmin middleware)"
+        ],
+        "description": "Single role-based gate: any user whose role is admin may call every /api/v1/admin endpoint. There is no finer-grained permission model."
+      }
+    ]
+  },
+  "sqlQueries": [],
+  "messaging": {
+    "listeners": [],
+    "producers": []
+  }
+}
