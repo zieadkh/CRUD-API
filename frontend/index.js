@@ -18,8 +18,22 @@ app.get("/", (req, res) => {
 app.get("/login", (req, res) => res.redirect("/"));
 app.get("/register", (req, res) => res.redirect("/"));
 
-app.get("/posts", (req, res) => {
-  res.render("posts");
+app.get("/feed", (req, res) => {
+  res.render("feed");
+});
+
+app.get("/explore", (req, res) => {
+  res.render("explore");
+});
+
+app.get("/posts", (req, res) => res.redirect("/feed"));
+
+app.get("/profile/:username", (req, res) => {
+  res.render("profile", { username: req.params.username });
+});
+
+app.get("/post/:id", (req, res) => {
+  res.render("post", { postId: req.params.id });
 });
 
 app.listen(PORT, () => {

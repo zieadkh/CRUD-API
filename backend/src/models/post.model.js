@@ -1,30 +1,47 @@
-import mongoose, {Schema} from "mongoose";
+import mongoose, { Schema } from "mongoose";
 
 const postSchema = new Schema(
   {
-    name: {
-      type: String,
+    author: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
       required: true,
-      trim: true
+      index: true,
     },
-    description: {
+    content: {
       type: String,
-      required: true,
-      trim: true
+      trim: true,
+      maxLength: 500,
+      default: "",
     },
-    age: {
+    image: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    likeCount: {
       type: Number,
-      required: true,
-      min: 1,
-      max: 150
-    }
+      default: 0,
+      min: 0,
+    },
+    commentCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
   },
   {
-    timestamps: true
+    timestamps: true,
   }
-)
+);
 
+postSchema.index({ author: 1, createdAt: -1 });
 
+postSchema.pre("validate", function (next) {
+  if (!this.content && !this.image) {
+    this.invalidate("content", "Post must have content or an image URL");
+  }
+  next();
+});
 
-
-export const Post = mongoose.model('Post', postSchema)
+export const Post = mongoose.model("Post", postSchema);

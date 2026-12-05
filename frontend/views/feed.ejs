@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Feed - SocialApp</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <%- include('partials/nav') %>
+  <div class="container">
+    <h1>Your Feed</h1>
+
+    <div class="card composer">
+      <form id="create-post-form">
+        <textarea id="post-content" placeholder="What's on your mind?" maxlength="500"></textarea>
+        <div class="row">
+          <input type="url" id="post-image" placeholder="Image URL (optional)">
+          <button type="submit">Post</button>
+        </div>
+        <p class="hint"><span id="char-count">0</span>/500</p>
+        <p id="compose-message" class="message"></p>
+      </form>
+    </div>
+
+    <div id="feed-message" class="message"></div>
+    <div id="feed-list"></div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/feed.js"></script>
+</body>
+</html>

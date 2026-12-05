@@ -23,6 +23,12 @@ function renderToggle(isLogin) {
 
 renderToggle(true);
 
+function storeSession(data) {
+  localStorage.setItem("accessToken", data.accessToken);
+  localStorage.setItem("refreshToken", data.refreshToken);
+  localStorage.setItem("currentUser", JSON.stringify(data.user));
+}
+
 async function login(email, password) {
   const res = await fetch(`${API}/login`, {
     method: "POST",
@@ -42,8 +48,8 @@ loginForm.addEventListener("submit", async (e) => {
 
   try {
     const data = await login(email, password);
-    localStorage.setItem("accessToken", data.accessToken);
-    window.location.href = "/posts";
+    storeSession(data);
+    window.location.href = "/feed";
   } catch (err) {
     message.textContent = err.message;
   }
@@ -67,8 +73,8 @@ signupForm.addEventListener("submit", async (e) => {
 
     // auto-login after signup
     const loginData = await login(email, password);
-    localStorage.setItem("accessToken", loginData.accessToken);
-    window.location.href = "/posts";
+    storeSession(loginData);
+    window.location.href = "/feed";
   } catch (err) {
     message.textContent = err.message;
   }
