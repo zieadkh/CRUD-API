@@ -1,20 +1,21 @@
 {
   "meta": {
     "displayName": "Into2Backend",
-    "version": "1.0.0",
-    "description": "Express 5 + Mongoose REST API (posts CRUD, JWT auth, admin panel) with an EJS page-server frontend.",
-    "generatedAt": "2026-12-03",
+    "version": "1.1.0",
+    "description": "Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, posts, likes, comments, admin panel) with an EJS page-server frontend.",
+    "generatedAt": "2026-12-18",
     "techStack": {
       "runtime": "Node.js (ESM)",
       "language": "JavaScript",
       "framework": "Express.js 5",
       "database": "MongoDB + Mongoose 8",
       "auth": "JWT \u2014 access 15m / refresh 7d",
+      "databaseModels": "Mongoose \u2014 User, Post, Comment, Like, Follow",
       "templating": "EJS"
     }
   },
   "prerequisites": {
-    "description": "No containers, no build step, no migrations. Two Node processes (API :4000, EJS page server :5000) plus a reachable MongoDB database.",
+    "description": "No containers, no build step, no migrations. Two Node processes (API :4000, EJS page server :5000) plus a reachable MongoDB database. The browser stores a JWT pair in localStorage and retries a 401 once via /refresh.",
     "tools": [
       {
         "name": "Node.js & npm",
@@ -61,7 +62,13 @@
         "step": 4,
         "title": "Start the frontend page server on port 5000",
         "command": "cd frontend && npm install && npm start",
-        "description": "Serves the EJS views at http://localhost:5000 (auth page at /, posts page at /posts)."
+        "description": "Serves the EJS views at http://localhost:5000: auth at /, feed at /feed, explore at /explore, profiles at /profile/:username and post detail at /post/:id. /posts redirects to /feed."
+      },
+      {
+        "step": 5,
+        "title": "Register or log in to get a token pair",
+        "command": "POST http://localhost:4000/api/v1/users/login",
+        "description": "Every social and admin endpoint needs Authorization: Bearer <accessToken>. The frontend stores both tokens in localStorage and redirects to /feed after auth."
       }
     ]
   },
@@ -70,7 +77,7 @@
       "id": "frontend",
       "name": "Frontend (EJS page server)",
       "type": "frontend",
-      "description": "Server-rendered auth + posts pages; calls the API from the browser with fetch() and a localStorage access token.",
+      "description": "Server-rendered auth, feed, explore, profile and post-detail pages; calls the API from the browser with fetch() and a localStorage access token, retrying once through /users/refresh on 401.",
       "port": 5000,
       "entrypoint": "frontend/index.js"
     },
@@ -90,7 +97,7 @@
     "edges": []
   },
   "systemArchitectureDiagram": {
-    "description": "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API directly with fetch(); only /api/v1/admin passes the auth middleware chain. Mongoose is the single data-access layer.",
+    "description": "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API with fetch() and a Bearer access token, refreshing once on 401. Auth middleware runs on all /api/v1/admin routes, all /api/v1/posts routes, and the non-auth /api/v1/users routes. Mongoose is the single data-access layer over User, Post, Comment, Like and Follow collections.",
     "subgraphs": [
       {
         "id": "client_layer",
@@ -98,12 +105,12 @@
         "nodes": [
           {
             "id": "browser",
-            "label": "Browser \u2014 auth.js / posts.js (fetch + localStorage)",
+            "label": "Browser \u2014 auth.js / api.js / feed.js / explore.js / profile.js / post.js",
             "type": "app"
           },
           {
             "id": "page_server",
-            "label": "EJS Page Server :5000 (frontend/index.js)",
+            "label": "EJS Page Server :5000 \u2014 /, /feed, /explore, /profile/:username, /post/:id",
             "type": "app"
           }
         ]
@@ -119,17 +126,17 @@
           },
           {
             "id": "users_router",
-            "label": "user.route.js (public)",
+            "label": "user.route.js \u2014 4 public auth + 8 JWT profile/social routes",
             "type": "app"
           },
           {
             "id": "posts_router",
-            "label": "post.route.js (public)",
+            "label": "post.route.js \u2014 11 JWT routes (feed, likes, comments)",
             "type": "app"
           },
           {
             "id": "admin_router",
-            "label": "admin.route.js",
+            "label": "admin.route.js \u2014 JWT + admin role",
             "type": "app"
           },
           {
@@ -139,7 +146,7 @@
           },
           {
             "id": "controllers",
-            "label": "user / post / admin controllers",
+            "label": "user / post / admin controllers \u2014 ownership & counter updates",
             "type": "app"
           }
         ]
@@ -150,7 +157,7 @@
         "nodes": [
           {
             "id": "mongoose",
-            "label": "Mongoose models \u2014 User (bcrypt hook), Post",
+            "label": "Mongoose models \u2014 User (bcrypt), Post, Comment, Like, Follow",
             "type": "app"
           },
           {
@@ -165,12 +172,12 @@
       {
         "from": "browser",
         "to": "page_server",
-        "label": "GET / and /posts \u2014 EJS HTML"
+        "label": "GET /, /feed, /explore, /profile/:username, /post/:id \u2014 EJS HTML"
       },
       {
         "from": "browser",
         "to": "app_js",
-        "label": "fetch() JSON over CORS :4000"
+        "label": "fetch() JSON + Bearer token over CORS :4000; 401 \u2192 /users/refresh"
       },
       {
         "from": "app_js",
@@ -188,29 +195,34 @@
         "label": "app.use /api/v1/admin"
       },
       {
-        "from": "admin_router",
-        "to": "auth_mw",
-        "label": "router.use(mw, mw)"
-      },
-      {
         "from": "users_router",
-        "to": "controllers",
-        "label": "handler"
+        "to": "auth_mw",
+        "label": "per-route verifyAccessToken on /me, :username/*"
       },
       {
         "from": "posts_router",
-        "to": "controllers",
-        "label": "handler"
+        "to": "auth_mw",
+        "label": "router.use(verifyAccessToken)"
+      },
+      {
+        "from": "admin_router",
+        "to": "auth_mw",
+        "label": "router.use(verifyAccessToken, requireAdmin)"
       },
       {
         "from": "auth_mw",
         "to": "controllers",
-        "label": "next() when role is admin"
+        "label": "next() with req.user (admin routes also check role)"
+      },
+      {
+        "from": "users_router",
+        "to": "controllers",
+        "label": "public auth handlers"
       },
       {
         "from": "controllers",
         "to": "mongoose",
-        "label": "Model.create / find / findByIdAndUpdate"
+        "label": "create / find / updateOne / deleteMany + $inc counters, populate author"
       },
       {
         "from": "mongoose",
@@ -220,11 +232,11 @@
     ]
   },
   "swaggerSchemas": {
-    "matchStatus": "Verified Parity (16/16 Endpoints)",
+    "matchStatus": "Verified Parity (31/31 Endpoints)",
     "openapi": "3.0.0",
     "servedAt": "n/a \u2014 no swagger route in this app",
     "swaggerUi": null,
-    "securityScheme": "bearerAuth (JWT Bearer Token \u2014 access token only)",
+    "securityScheme": "bearerAuth (JWT access token \u2014 required for all social and admin routes)",
     "servers": [
       {
         "url": "http://localhost:4000",
@@ -238,11 +250,11 @@
     "schemas": [
       {
         "name": "UserPublic",
-        "description": "id, username, email, role (user|admin), createdAt, updatedAt \u2014 password hash is always excluded"
+        "description": "id, username, displayName, bio, avatarUrl, followersCount, followingCount \u2014 email/role/password hash excluded from social responses"
       },
       {
         "name": "RegisterRequest",
-        "description": "username, email, password (minLength 6)"
+        "description": "username, email, password (minLength 6, bcrypt-hashed before save)"
       },
       {
         "name": "LoginRequest",
@@ -250,11 +262,31 @@
       },
       {
         "name": "AuthTokensResponse",
-        "description": "accessToken (15m) + refreshToken (7d) issued by POST /login and POST /refresh"
+        "description": "accessToken (15m) + refreshToken (7d) plus public user, issued by POST /users/login and POST /users/refresh"
+      },
+      {
+        "name": "ProfileResponse",
+        "description": "UserPublic plus isFollowing and isSelf flags computed for the authenticated viewer"
       },
       {
         "name": "Post",
-        "description": "id, name, description, age (1-150), createdAt, updatedAt"
+        "description": "id, author (populated username/displayName/avatarUrl), content (<= 500), image URL, likeCount, commentCount, likedByMe, isOwner, timestamps"
+      },
+      {
+        "name": "PaginationQuery",
+        "description": "?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed and /:username/posts"
+      },
+      {
+        "name": "Comment",
+        "description": "id, post, author (populated), content (<= 500), isOwner, timestamps"
+      },
+      {
+        "name": "LikeResult",
+        "description": "{ message, liked, likeCount } returned by POST/DELETE /posts/:id/likes"
+      },
+      {
+        "name": "FollowList",
+        "description": "Array of up to 100 public user summaries from /:username/followers or /:username/following"
       },
       {
         "name": "ErrorResponse",
@@ -267,13 +299,16 @@
       "id": "users",
       "name": "Users & Auth",
       "basePath": "/api/v1/users",
-      "description": "Public authentication endpoints: registration (bcrypt-hashed password), login, stateless logout and refresh-token rotation. No middleware runs on this router \u2014 every route is reachable without a token.",
+      "description": "Authentication (register / login / stateless logout / refresh-token rotation) plus JWT-protected social profile routes: /me, username profiles, user posts, and follow/unfollow with follower lists. Only the four auth endpoints are public; every other route passes verifyAccessToken, but no admin role check lives on this router.",
       "color": "#6366f1",
       "icon": "\ud83d\udd10",
       "files": [
         "backend/src/routes/user.route.js",
         "backend/src/controllers/user.controller.js",
-        "backend/src/models/user.model.js"
+        "backend/src/middleware/auth.middleware.js",
+        "backend/src/models/user.model.js",
+        "backend/src/models/follow.model.js",
+        "backend/src/models/post.model.js"
       ],
       "permissions": [],
       "endpoints": [
@@ -282,7 +317,7 @@
           "path": "/register",
           "auth": false,
           "permission": null,
-          "description": "Register a new user \u2014 email is lowercased, password hashed by the pre-save hook (400 on missing fields or duplicate email)",
+          "description": "Register a user (username/email lowercased, password bcrypt-hashed by the pre-save hook); 400 on missing fields or duplicate identity",
           "handler": "registerUser (backend/src/controllers/user.controller.js)"
         },
         {
@@ -290,7 +325,7 @@
           "path": "/login",
           "auth": false,
           "permission": null,
-          "description": "Verify email + password and issue an accessToken (15m) and refreshToken (7d) pair",
+          "description": "Verify email + password, return public user plus accessToken (15m) and refreshToken (7d)",
           "handler": "loginUser (backend/src/controllers/user.controller.js)"
         },
         {
@@ -308,6 +343,70 @@
           "permission": null,
           "description": "Rotate both tokens from a valid refreshToken (401 on invalid/expired, 404 if the user is gone)",
           "handler": "refreshAccessToken (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/me",
+          "auth": true,
+          "permission": null,
+          "description": "Return the authenticated user's public profile from req.user",
+          "handler": "getMe (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/me",
+          "auth": true,
+          "permission": null,
+          "description": "Update displayName, bio and/or avatarUrl on the authenticated user (400 when nothing updatable is provided)",
+          "handler": "updateMe (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/:username/follow",
+          "auth": true,
+          "permission": null,
+          "description": "Follow a user \u2014 idempotent upsert on Follow, increments both follower/following counters (400 for self-follow)",
+          "handler": "followUser (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/:username/follow",
+          "auth": true,
+          "permission": null,
+          "description": "Unfollow a user \u2014 delete the Follow edge and decrement counters with non-negative guards",
+          "handler": "unfollowUser (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/:username/followers",
+          "auth": true,
+          "permission": null,
+          "description": "List up to 100 followers of a username, newest follows first",
+          "handler": "getFollowers (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/:username/following",
+          "auth": true,
+          "permission": null,
+          "description": "List up to 100 users followed by that username, newest follows first",
+          "handler": "getFollowing (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/:username/posts",
+          "auth": true,
+          "permission": null,
+          "description": "List that user's posts, newest first, with limit (1-50) and optional before cursor (404 when the user is missing)",
+          "handler": "getUserPosts (backend/src/controllers/user.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/:username",
+          "auth": true,
+          "permission": null,
+          "description": "Public profile for a username with isFollowing and isSelf flags computed for the viewer (404 when missing)",
+          "handler": "getProfile (backend/src/controllers/user.controller.js)"
         }
       ]
     },
@@ -315,47 +414,114 @@
       "id": "posts",
       "name": "Posts",
       "basePath": "/api/v1/posts",
-      "description": "Public CRUD over the Post collection. The frontend posts page consumes GET /getPosts; update/delete take a :id route parameter. Also unauthenticated.",
+      "description": "JWT-protected social posts: explore (GET /), personalized feed (GET /feed from self + followed users), CRUD by :id with owner-only update and owner-or-admin delete, plus like/unlike and comment list/create/delete. Limit is clamped to 1-50 and `before` acts as a createdAt cursor. Every route runs verifyAccessToken at the router level.",
       "color": "#0ea5e9",
       "icon": "\ud83d\udcdd",
       "files": [
         "backend/src/routes/post.route.js",
         "backend/src/controllers/post.controller.js",
-        "backend/src/models/post.model.js"
+        "backend/src/middleware/auth.middleware.js",
+        "backend/src/models/post.model.js",
+        "backend/src/models/like.model.js",
+        "backend/src/models/comment.model.js",
+        "backend/src/models/follow.model.js",
+        "backend/src/models/user.model.js"
       ],
       "permissions": [],
       "endpoints": [
         {
           "method": "POST",
-          "path": "/create",
-          "auth": false,
+          "path": "/",
+          "auth": true,
           "permission": null,
-          "description": "Create a post from name, description and age (400 when a field is missing)",
+          "description": "Create a post for req.user with content (<= 500 chars) and/or an image URL; 400 when both are empty",
           "handler": "createPost (backend/src/controllers/post.controller.js)"
         },
         {
           "method": "GET",
-          "path": "/getPosts",
-          "auth": false,
+          "path": "/",
+          "auth": true,
           "permission": null,
-          "description": "Return every post in the collection \u2014 consumed by the frontend posts page",
+          "description": "Explore the newest posts from everyone, paginated by limit (1-50) and before cursor, with likedByMe/isOwner flags",
           "handler": "getPosts (backend/src/controllers/post.controller.js)"
         },
         {
-          "method": "PATCH",
-          "path": "/update/:id",
-          "auth": false,
+          "method": "GET",
+          "path": "/feed",
+          "auth": true,
           "permission": null,
-          "description": "Update arbitrary fields of an existing post (400 empty body, 404 unknown id)",
-          "handler": "updatePost (backend/src/controllers/post.controller.js)"
+          "description": "Personalized feed: posts by the viewer plus users they follow, newest first, with the same pagination and viewer flags",
+          "handler": "getFeed (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/:id/likes",
+          "auth": true,
+          "permission": null,
+          "description": "Like a post: unique (user, post) Like upsert plus likeCount increment; repeated calls are idempotent",
+          "handler": "likePost (backend/src/controllers/post.controller.js)"
         },
         {
           "method": "DELETE",
-          "path": "/delete/:id",
-          "auth": false,
+          "path": "/:id/likes",
+          "auth": true,
           "permission": null,
-          "description": "Delete a post by id (404 when no document matches)",
-          "handler": "deletePost (backend/src/controllers/post.controller.js)"
+          "description": "Remove the viewer's Like and decrement likeCount with a non-negative guard",
+          "handler": "unlikePost (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "GET",
+          "path": "/:id/comments",
+          "auth": true,
+          "permission": null,
+          "description": "List up to 100 comments on a post, oldest first, with author populated and isOwner flags",
+          "handler": "getComments (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "POST",
+          "path": "/:id/comments",
+          "auth": true,
+          "permission": null,
+          "description": "Add a comment (<= 500 chars) and increment the post's commentCount",
+          "handler": "addComment (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/:id/comments/:commentId",
+          "auth": true,
+          "permission": null,
+          "description": "Delete the viewer's own comment \u2014 admins may delete any \u2014 and decrement commentCount",
+          "handler": "deleteComment (backend/src/controllers/post.controller.js)",
+          "objectLevel": true,
+          "permissionExpression": "comment.author === req.user._id || req.user.role === 'admin'"
+        },
+        {
+          "method": "GET",
+          "path": "/:id",
+          "auth": true,
+          "permission": null,
+          "description": "Fetch one post with author populated and likedByMe/isOwner flags (400 invalid id, 404 missing)",
+          "handler": "getPostById (backend/src/controllers/post.controller.js)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/:id",
+          "auth": true,
+          "permission": null,
+          "description": "Update content and/or image on the viewer's own post (403 otherwise, 400 empty body or invalid id)",
+          "handler": "updatePost (backend/src/controllers/post.controller.js)",
+          "objectLevel": true,
+          "permissionExpression": "post.author === req.user._id (controller returns 403 otherwise)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/:id",
+          "auth": true,
+          "permission": null,
+          "description": "Delete the viewer's own post \u2014 admins may delete any \u2014 and cascade-delete its likes and comments",
+          "handler": "deletePost (backend/src/controllers/post.controller.js)",
+          "objectLevel": true,
+          "permissionExpression": "post.author === req.user._id || req.user.role === 'admin'"
         }
       ]
     },
@@ -363,7 +529,7 @@
       "id": "admin",
       "name": "Admin",
       "basePath": "/api/v1/admin",
-      "description": "Admin-only management API. The whole router sits behind verifyAccessToken + requireAdmin (Authorization: Bearer token and user.role === 'admin'). PATCH /users/:id strips role and password to prevent privilege escalation.",
+      "description": "Admin-only management API. The whole router sits behind verifyAccessToken + requireAdmin (Authorization: Bearer token and user.role === 'admin'). PATCH /users/:id strips role and password to prevent privilege escalation; deleting a post also removes its likes and comments.",
       "color": "#f59e0b",
       "icon": "\ud83d\udee1\ufe0f",
       "files": [
@@ -371,7 +537,9 @@
         "backend/src/controllers/admin.controller.js",
         "backend/src/middleware/auth.middleware.js",
         "backend/src/models/user.model.js",
-        "backend/src/models/post.model.js"
+        "backend/src/models/post.model.js",
+        "backend/src/models/like.model.js",
+        "backend/src/models/comment.model.js"
       ],
       "permissions": [
         "admin:manage"
@@ -409,7 +577,7 @@
           "path": "/users/:id",
           "auth": true,
           "permission": "admin:manage",
-          "description": "Delete a user document permanently",
+          "description": "Delete a user document permanently (does not cascade their posts, likes, comments or follows)",
           "handler": "deleteUser (backend/src/controllers/admin.controller.js)",
           "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
         },
@@ -445,7 +613,7 @@
           "path": "/posts/:id",
           "auth": true,
           "permission": "admin:manage",
-          "description": "Delete a post by id (404 when missing)",
+          "description": "Delete a post by id and cascade-delete its likes and comments (404 when missing)",
           "handler": "deletePostById (backend/src/controllers/admin.controller.js)",
           "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
         }
@@ -479,13 +647,23 @@
         "name": "Password Hashing",
         "file": "backend/src/models/user.model.js",
         "description": "bcrypt cost-10 hash in a pre('save') hook (fires only when the password changed); comparePassword() is the instance method used at login."
+      },
+      {
+        "name": "Object-level ownership",
+        "file": "backend/src/controllers/post.controller.js",
+        "description": "updatePost requires post.author === req.user._id; deletePost and deleteComment also allow req.user.role === 'admin' (403 otherwise)."
+      },
+      {
+        "name": "Pagination & Cursor",
+        "file": "backend/src/controllers/post.controller.js",
+        "description": "parseLimit clamps ?limit to 1-50 (default 20) and ?before is parsed as an ISO date for a createdAt $lt cursor on feed, explore and user posts."
       }
     ],
     "middleware": [
       {
         "name": "verifyAccessToken",
         "file": "backend/src/middleware/auth.middleware.js",
-        "description": "Reads Authorization: Bearer <accessToken>, verifies it, loads the user without the password hash into req.user.",
+        "description": "Reads Authorization: Bearer <accessToken>, verifies it, loads the user without the password hash into req.user. Applied per-route on users, router-wide on posts and admin.",
         "guards": [
           "Authorization: Bearer header present",
           "JWT signature + expiry valid",
@@ -496,7 +674,7 @@
       {
         "name": "requireAdmin",
         "file": "backend/src/middleware/auth.middleware.js",
-        "description": "Second middleware on the admin router; runs after verifyAccessToken.",
+        "description": "Second middleware on the admin router only; runs after verifyAccessToken. Social ownership checks live in controllers instead.",
         "guards": [
           "req.user.role === 'admin'",
           "403 Forbidden otherwise",
@@ -516,7 +694,7 @@
       {
         "name": "JWT Token Service",
         "file": "backend/src/controllers/user.controller.js",
-        "description": "generateAccessToken (payload id/email/username, 15m) and generateRefreshToken (payload id, 7d); both rotate on /refresh.",
+        "description": "generateAccessToken (payload id/email/username, 15m) and generateRefreshToken (payload id, 7d); both rotate on /refresh. The frontend retries a 401 once after refreshing.",
         "exports": [
           "generateAccessToken",
           "generateRefreshToken"
@@ -525,10 +703,26 @@
       {
         "name": "Mongoose Models",
         "file": "backend/src/models/",
-        "description": "User (unique lowercased username/email, role enum user|admin, timestamps) and Post (name, description, age 1-150, timestamps).",
+        "description": "User (unique lowercased username/email, role enum, profile fields, follower/following counters), Post (author ref, content/image, like/comment counters, index on author+createdAt), Comment, Like and Follow (unique compound indexes).",
         "exports": [
           "User",
-          "Post"
+          "Post",
+          "Comment",
+          "Like",
+          "Follow"
+        ]
+      },
+      {
+        "name": "Engagement Counters",
+        "file": "backend/src/controllers/",
+        "description": "Likes, comments and follows upsert/delete unique documents and $inc counters on Post/User; deletes use $gt/$lt guards and a second update to clamp counters at zero.",
+        "exports": [
+          "likePost",
+          "unlikePost",
+          "addComment",
+          "deleteComment",
+          "followUser",
+          "unfollowUser"
         ]
       }
     ]
@@ -546,26 +740,26 @@
       },
       {
         "step": "Router matched by mount path",
-        "detail": "/api/v1/users, /api/v1/posts or /api/v1/admin \u2192 the router registered in app.js. Route params such as :id land on req.params."
+        "detail": "/api/v1/users, /api/v1/posts or /api/v1/admin \u2192 the router registered in app.js. Route params such as :id, :username and :commentId land on req.params; ?limit and ?before land on req.query."
       },
       {
-        "step": "Auth middleware \u2014 only for /api/v1/admin",
-        "detail": "verifyAccessToken requires Authorization: Bearer <accessToken>, verifies it with JWT_ACCESS_SECRET and loads the user into req.user (401 otherwise). Users and posts routers skip this step entirely.",
+        "step": "Auth middleware \u2014 admin, posts and non-auth user routes",
+        "detail": "verifyAccessToken requires Authorization: Bearer <accessToken>, verifies it with JWT_ACCESS_SECRET and loads the user into req.user (401 otherwise). Register/login/logout/refresh skip it; the frontend retries once via POST /api/v1/users/refresh on a 401.",
         "coreRef": "middleware"
       },
       {
-        "step": "Role guard \u2014 requireAdmin",
-        "detail": "Returns 403 unless req.user.role === 'admin'. Public routes fall through straight to the controller.",
+        "step": "Role guard \u2014 requireAdmin (admin router only)",
+        "detail": "Returns 403 unless req.user.role === 'admin'. Social routes use controller-level ownership checks instead of a role guard.",
         "coreRef": "middleware"
       },
       {
         "step": "Controller handler runs the business checks",
-        "detail": "Field presence and emptiness checks, duplicate-email lookup, 404 lookups \u2014 each handler wraps its own try/catch.",
+        "detail": "Field presence/length checks, id validation, duplicate-identity lookup, owner-or-admin checks, pagination parsing and 404 lookups \u2014 each handler wraps its own try/catch.",
         "coreRef": "services"
       },
       {
         "step": "Mongoose executes the database operation",
-        "detail": "create / find / findById / findByIdAndUpdate / findByIdAndDelete against the MONGODB_URI cluster (admin user reads use .select('-password')).",
+        "detail": "create / find / findById / findByIdAndUpdate / deleteMany / deleteOne plus updateOne with $inc counters and populate('author', ...) against the MONGODB_URI cluster (user reads use .select('-password')).",
         "coreRef": "services"
       },
       {
@@ -577,14 +771,16 @@
       "Controller or middleware throws (or a validation branch returns early)",
       "The handler's own try/catch responds with res.status(4xx|500).json({ message, error })",
       "MongoDB connection failure is caught in config/database.js and calls process.exit(1)",
-      "No global Express error handler is registered \u2014 an error thrown outside a try/catch reaches Express 5's default handler"
+      "No global Express error handler is registered \u2014 an error thrown outside a try/catch reaches Express 5's default handler",
+      "A 401 from a social route makes the frontend call POST /api/v1/users/refresh once and replay the original request"
     ],
-    "tenantIsolation": "Single-tenant application: there is no tenant or organisation scoping. Isolation is per-user only through JWT identity on admin routes; public user/post routes are shared world-readable/writable."
+    "tenantIsolation": "Single-tenant application: there is no tenant or organisation scoping. Identity comes from the JWT on every social/admin route: req.user._id scopes profiles, feed, likes, comments and ownership checks; role === 'admin' is an additional gate on /api/v1/admin and on post/comment deletions. Only register/login/logout/refresh are truly public."
   },
   "permissions": {
     "description": "RBAC permission catalog and endpoint mapping.",
     "catalog": [
       "admin:manage",
+      "authenticated",
       "public"
     ],
     "details": [
@@ -608,29 +804,111 @@
           {
             "method": "POST",
             "path": "/api/v1/users/refresh"
-          },
-          {
-            "method": "POST",
-            "path": "/api/v1/posts/create"
-          },
-          {
-            "method": "GET",
-            "path": "/api/v1/posts/getPosts"
-          },
-          {
-            "method": "PATCH",
-            "path": "/api/v1/posts/update/:id"
-          },
-          {
-            "method": "DELETE",
-            "path": "/api/v1/posts/delete/:id"
           }
         ],
         "adminPages": [
-          "Auth page (frontend /)",
-          "Posts page (frontend /posts)"
+          "Auth page (frontend /)"
         ],
-        "description": "Endpoints reachable without any token."
+        "description": "Register, login, logout and refresh \u2014 the only endpoints reachable without a token."
+      },
+      {
+        "slug": "authenticated",
+        "module": "Users & Auth",
+        "action": "SYSTEM SCOPE",
+        "endpoints": [
+          {
+            "method": "GET",
+            "path": "/api/v1/users/me"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/users/me"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/users/:username/follow"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/users/:username/follow"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/users/:username/followers"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/users/:username/following"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/users/:username/posts"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/users/:username"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/posts"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/posts"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/posts/feed"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/posts/:id/likes"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/posts/:id/likes"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/posts/:id/comments"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/posts/:id/comments"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/posts/:id/comments/:commentId",
+            "objectLevel": true
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/posts/:id"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/posts/:id",
+            "objectLevel": true
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/posts/:id",
+            "objectLevel": true
+          }
+        ],
+        "adminPages": [
+          "Feed page (/feed)",
+          "Explore page (/explore)",
+          "Profile page (/profile/:username)",
+          "Post detail (/post/:id)"
+        ],
+        "objectLevel": true,
+        "expressions": [
+          "comment.author === req.user._id || req.user.role === 'admin'",
+          "post.author === req.user._id (controller returns 403 otherwise)",
+          "post.author === req.user._id || req.user.role === 'admin'"
+        ],
+        "description": "Any valid access token grants access; owner-only writes are additionally enforced in controllers and flagged objectLevel on the affected endpoints."
       },
       {
         "slug": "admin:manage",

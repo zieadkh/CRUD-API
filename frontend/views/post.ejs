@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Post - SocialApp</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <%- include('partials/nav') %>
+  <div class="container">
+    <div id="post-message" class="message"></div>
+    <div id="post-container"></div>
+
+    <div class="card">
+      <h2>Comments</h2>
+      <form id="comment-form">
+        <textarea id="comment-content" placeholder="Write a comment..." maxlength="500"></textarea>
+        <div class="row-inline">
+          <button type="submit">Comment</button>
+          <span class="muted" id="comment-count-hint"></span>
+        </div>
+        <p id="comment-message" class="message"></p>
+      </form>
+      <hr>
+      <div id="comments-list"></div>
+    </div>
+  </div>
+
+  <script>
+    window.POST_ID = "<%= postId %>";
+  </script>
+  <script src="/api.js"></script>
+  <script src="/post.js"></script>
+</body>
+</html>

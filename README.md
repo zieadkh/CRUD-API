@@ -1,13 +1,15 @@
 # Fullstack Project
 
-This is a Node.js application with an Express + MongoDB REST API backend and a simple EJS-based frontend (no frameworks). The backend provides CRUD operations for posts, user management with database integration, JWT-based authentication, and an admin panel for managing users and posts. The frontend lets users register/log in and view all posts.
+This is a Node.js application with an Express + MongoDB REST API backend and a simple EJS-based frontend (no frameworks). The backend provides a small social-media API (profiles, follows, feed, posts, likes, comments), JWT-based authentication, and an admin panel for managing users and posts. The frontend lets users register/log in, post, follow people, and interact with a feed.
 
 ## Project Functionality
 
-- **CRUD Operations on Posts**: Create, read, update, and delete posts.
-- **User Management**: Register, log in, log out, and refresh tokens.
-- **JWT Authentication**: Access tokens (15m) and refresh tokens (7d) signed from `.env` secrets.
-- **Role-Based Access**: Users have a `role` (`user` or `admin`, default `user`). Admin status is set manually in the database — there is no public promote endpoint.
+- **Auth**: Register, log in, log out, refresh tokens (JWT access + refresh).
+- **Profiles**: Public profile with display name, bio, avatar URL, follower/following counts.
+- **Social graph**: Follow/unfollow users.
+- **Posts**: Create/read/update/delete posts (text up to 500 chars and/or image URL). Author-only edit/delete; admins can delete any post.
+- **Feed**: Home feed shows your posts plus posts from people you follow (newest first).
+- **Engagement**: Like/unlike posts and add/delete comments.
 - **Admin Panel**: Admins can read, update, and delete any user info and post info through protected endpoints under `/api/v1/admin`.
 
 ## Tech Stack
@@ -40,6 +42,9 @@ intro2backend/
 │       ├── middleware/
 │       │   └── auth.middleware.js
 │       ├── models/
+│       │   ├── comment.model.js
+│       │   ├── follow.model.js
+│       │   ├── like.model.js
 │       │   ├── post.model.js
 │       │   └── user.model.js
 │       └── routes/
@@ -50,12 +55,21 @@ intro2backend/
 │   ├── index.js           # Express page server (port 5000)
 │   ├── package.json
 │   ├── views/
-│   │   ├── auth.ejs       # Combined login + signup page
-│   │   └── posts.ejs      # Posts home page
+│   │   ├── auth.ejs
+│   │   ├── feed.ejs
+│   │   ├── explore.ejs
+│   │   ├── profile.ejs
+│   │   ├── post.ejs
+│   │   └── partials/nav.ejs
 │   └── public/
 │       ├── style.css
-│       ├── auth.js        # Login/signup logic (fetch + localStorage)
-│       └── posts.js       # Fetches and renders all posts
+│       ├── api.js         # fetch wrapper (auth header + refresh retry)
+│       ├── nav.js
+│       ├── auth.js
+│       ├── feed.js
+│       ├── explore.js
+│       ├── profile.js
+│       └── post.js
 └── package.json           # Owns all backend dependencies
 ```
 
@@ -72,47 +86,67 @@ intro2backend/
 
 ## API Endpoints
 
-### Users (`/api/v1/users`)
+All social endpoints (except register/login/refresh/logout) require `Authorization: Bearer <accessToken>`.
 
-| Method | Path        | Description                              |
-| ------ | ----------- | ---------------------------------------- |
-| POST   | `/register` | Register a new user (password is hashed). |
-| POST   | `/login`    | Log in; returns `accessToken` + `refreshToken`. |
-| POST   | `/logout`   | Stateless logout (client discards tokens). |
-| POST   | `/refresh`  | Rotate both tokens using a refresh token.  |
+### Auth & Profiles (`/api/v1/users`)
 
-### Posts (`/api/v1/posts`)
+| Method | Path                    | Description |
+| ------ | ----------------------- | ----------- |
+| POST   | `/register`             | Register a new user. |
+| POST   | `/login`                | Log in; returns `accessToken` + `refreshToken` + user. |
+| POST   | `/logout`               | Stateless logout (client discards tokens). |
+| POST   | `/refresh`              | Rotate both tokens using a refresh token. |
+| GET    | `/me`                   | Current user's profile. |
+| PATCH  | `/me`                   | Update `displayName`, `bio`, `avatarUrl`. |
+| GET    | `/:username`            | Public profile (+ `isFollowing`, `isSelf`). |
+| GET    | `/:username/posts`      | Posts by user (newest first). |
+| POST   | `/:username/follow`     | Follow a user. |
+| DELETE | `/:username/follow`     | Unfollow a user. |
+| GET    | `/:username/followers`  | List followers. |
+| GET    | `/:username/following`  | List following. |
 
-| Method | Path          | Description       |
-| ------ | ------------- | ----------------- |
-| POST   | `/create`     | Create a post.    |
-| GET    | `/getPosts`   | Get all posts.    |
-| PATCH  | `/update/:id` | Update a post.    |
-| DELETE | `/delete/:id` | Delete a post.    |
+### Posts & Engagement (`/api/v1/posts`)
+
+| Method | Path                       | Description |
+| ------ | -------------------------- | ----------- |
+| POST   | `/`                        | Create a post (`content` <= 500 and/or `image` URL). |
+| GET    | `/feed`                    | Home feed (self + followed), newest first. |
+| GET    | `/`                        | Explore: latest posts. |
+| GET    | `/:id`                     | Get a single post. |
+| PATCH  | `/:id`                     | Update own post. |
+| DELETE | `/:id`                     | Delete own post (admin can delete any). |
+| POST   | `/:id/likes`               | Like a post (idempotent). |
+| DELETE | `/:id/likes`               | Unlike a post. |
+| GET    | `/:id/comments`            | List comments for a post. |
+| POST   | `/:id/comments`            | Add a comment. |
+| DELETE | `/:id/comments/:commentId` | Delete own comment (admin can delete any). |
 
 ### Admin (`/api/v1/admin`)
 
-All admin routes require header `Authorization: Bearer <accessToken>` and a user with `role === "admin"`.
+All admin routes require `Authorization: Bearer <accessToken>` and a user with `role === "admin"`.
 
-| Method | Path            | Description          |
-| ------ | --------------- | -------------------- |
+| Method | Path            | Description |
+| ------ | --------------- | ----------- |
 | GET    | `/users`        | List all users (password excluded). |
-| GET    | `/users/:id`    | Get a single user.   |
+| GET    | `/users/:id`    | Get a single user. |
 | PATCH  | `/users/:id`    | Update user info (cannot change `role` or `password`). |
-| DELETE | `/users/:id`    | Delete a user.       |
-| GET    | `/posts`        | List all posts.      |
-| GET    | `/posts/:id`    | Get a single post.   |
-| PATCH  | `/posts/:id`    | Update a post.       |
-| DELETE | `/posts/:id`    | Delete a post.       |
+| DELETE | `/users/:id`    | Delete a user. |
+| GET    | `/posts`        | List all posts (author populated). |
+| GET    | `/posts/:id`    | Get a single post. |
+| PATCH  | `/posts/:id`    | Update a post. |
+| DELETE | `/posts/:id`    | Delete a post (+ its likes/comments). |
 
 ## Frontend Pages
 
-| Page     | URL      | Description                                                        |
-| -------- | -------- | ------------------------------------------------------------------ |
-| Auth     | `/`      | Combined login / signup page (toggle link switches between forms). |
-| Posts    | `/posts` | Lists all posts; requires a token from login/signup.               |
+| Page     | URL                  | Description |
+| -------- | -------------------- | ----------- |
+| Auth     | `/`                  | Combined login / signup page. |
+| Feed     | `/feed`              | Home feed + post composer. |
+| Explore  | `/explore`           | Latest posts from everyone. |
+| Profile  | `/profile/:username` | Profile, follow button, user's posts, edit own profile. |
+| Post     | `/post/:id`          | Single post with comments. |
 
-Flow: log in or sign up (signup auto-logs in) → token stored in `localStorage` → redirected to `/posts` → logout clears the token and returns to `/`.
+Flow: log in or sign up → tokens stored in `localStorage` → redirected to `/feed` → logout clears tokens and returns to `/`.
 
 ## Getting Started
 
@@ -145,9 +179,8 @@ Since there is no public promote endpoint, update the user directly in MongoDB, 
 
 - Always run commands from the repo root — `dotenv.config({ path: './.env' })` is CWD-relative.
 - `MONGODB_URI` has no database name; `DB_NAME` in `config/constants.js` is defined but unused.
-- `index.js` catch block references `err` instead of `error` (pre-existing bug).
 - `config/database.js` calls `process.exit(1)` on connection failure.
-- `user.model.js` has `maxLenght` (misspelled) validators that silently do nothing.
-- `registerUser` sets `loggedIn: false`, which is not in the schema and gets stripped by Mongoose.
-- Public user/post routes have no auth middleware; only `/api/v1/admin` routes are protected.
+- Old `posts` documents (from the previous CRUD schema) are not migrated; the new Post model uses different fields.
+- Social endpoints require a valid access token; the frontend retries once via `/api/v1/users/refresh` when a 401 is returned.
+- No media upload service: post images are URL strings only.
 - No tests, lint, typecheck, or CI exist in this repo.

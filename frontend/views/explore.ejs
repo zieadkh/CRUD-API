@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Explore - SocialApp</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <%- include('partials/nav') %>
+  <div class="container">
+    <h1>Explore</h1>
+    <p class="muted" style="margin-bottom:14px;">Recent posts from everyone.</p>
+    <div id="explore-message" class="message"></div>
+    <div id="explore-list"></div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/explore.js"></script>
+</body>
+</html>

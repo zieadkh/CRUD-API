@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - SocialApp</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <%- include('partials/nav') %>
+  <div class="container">
+    <div id="profile-message" class="message"></div>
+    <div id="profile-card" class="card"></div>
+
+    <div id="edit-section" class="card" style="display:none;">
+      <h2>Edit profile</h2>
+      <form id="edit-profile-form">
+        <input type="text" id="edit-displayName" placeholder="Display name" maxlength="50">
+        <textarea id="edit-bio" placeholder="Bio" maxlength="160"></textarea>
+        <input type="url" id="edit-avatarUrl" placeholder="Avatar image URL (optional)">
+        <div class="row-inline">
+          <button type="submit">Save</button>
+          <button type="button" id="cancel-edit" class="secondary">Cancel</button>
+        </div>
+        <p id="edit-message" class="message"></p>
+      </form>
+    </div>
+
+    <h2>Posts</h2>
+    <div id="profile-posts"></div>
+  </div>
+
+  <script>
+    window.PROFILE_USERNAME = "<%= username %>";
+  </script>
+  <script src="/api.js"></script>
+  <script src="/profile.js"></script>
+</body>
+</html>
