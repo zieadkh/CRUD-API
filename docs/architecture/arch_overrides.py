@@ -11,11 +11,16 @@ This project uses `*.route.js`, so the scanner finds 0 modules. This hook:
   1. Parses `backend/src/app.js` mounts + `backend/src/routes/*.route.js`
      (both `router.route('/x').post(h)` and `router.get('/x', h)` forms),
      including the router-level `router.use(verifyAccessToken, requireAdmin)`
-     middleware chain, so future routes are picked up automatically on --sync.
+     middleware chain and per-route guards
+     (`router.route('/x').get(verifyAccessToken, handler)`), so future routes
+     are picked up automatically on --sync.
   2. Corrects meta / prerequisites / workspaces / diagrams / swagger / core
      layer / request pipeline that the generic template guesses wrong
      (it assumed TypeScript + PostgreSQL + migrations; this is plain JS ESM
      + MongoDB/Mongoose with no migration step).
+   3. Documents the social layer: Comment / Like / Follow collections,
+     personalized feed, likes, comments, profile endpoints and the
+     owner-or-admin object-level checks enforced in controllers.
 
 Contract: apply(data: dict, root: str) -> dict | None  (None keeps `data`)
 Only the standard library + build_html (which sits next to this file).
@@ -48,14 +53,19 @@ MODULE_META = {
         "icon": "\U0001f510",
         "color": "#6366f1",
         "description": (
-            "Public authentication endpoints: registration (bcrypt-hashed password), "
-            "login, stateless logout and refresh-token rotation. No middleware runs on "
-            "this router — every route is reachable without a token."
+            "Authentication (register / login / stateless logout / refresh-token "
+            "rotation) plus JWT-protected social profile routes: /me, username "
+            "profiles, user posts, and follow/unfollow with follower lists. "
+            "Only the four auth endpoints are public; every other route passes "
+            "verifyAccessToken, but no admin role check lives on this router."
         ),
         "files": [
             "backend/src/routes/user.route.js",
             "backend/src/controllers/user.controller.js",
+            "backend/src/middleware/auth.middleware.js",
             "backend/src/models/user.model.js",
+            "backend/src/models/follow.model.js",
+            "backend/src/models/post.model.js",
         ],
     },
     "posts": {
@@ -63,13 +73,22 @@ MODULE_META = {
         "icon": "\U0001f4dd",
         "color": "#0ea5e9",
         "description": (
-            "Public CRUD over the Post collection. The frontend posts page consumes "
-            "GET /getPosts; update/delete take a :id route parameter. Also unauthenticated."
+            "JWT-protected social posts: explore (GET /), personalized feed "
+            "(GET /feed from self + followed users), CRUD by :id with "
+            "owner-only update and owner-or-admin delete, plus like/unlike and "
+            "comment list/create/delete. Limit is clamped to 1-50 and `before` "
+            "acts as a createdAt cursor. Every route runs verifyAccessToken "
+            "at the router level."
         ),
         "files": [
             "backend/src/routes/post.route.js",
             "backend/src/controllers/post.controller.js",
+            "backend/src/middleware/auth.middleware.js",
             "backend/src/models/post.model.js",
+            "backend/src/models/like.model.js",
+            "backend/src/models/comment.model.js",
+            "backend/src/models/follow.model.js",
+            "backend/src/models/user.model.js",
         ],
     },
     "admin": {
@@ -80,7 +99,8 @@ MODULE_META = {
             "Admin-only management API. The whole router sits behind "
             "verifyAccessToken + requireAdmin (Authorization: Bearer token and "
             "user.role === 'admin'). PATCH /users/:id strips role and password to "
-            "prevent privilege escalation."
+            "prevent privilege escalation; deleting a post also removes its "
+            "likes and comments."
         ),
         "files": [
             "backend/src/routes/admin.route.js",
@@ -88,28 +108,66 @@ MODULE_META = {
             "backend/src/middleware/auth.middleware.js",
             "backend/src/models/user.model.js",
             "backend/src/models/post.model.js",
+            "backend/src/models/like.model.js",
+            "backend/src/models/comment.model.js",
         ],
     },
 }
 
 # "METHOD /full/path" -> description. Unknown routes fall back to a generated one.
 ENDPOINT_DOCS = {
-    "POST /api/v1/users/register": "Register a new user — email is lowercased, password hashed by the pre-save hook (400 on missing fields or duplicate email)",
-    "POST /api/v1/users/login": "Verify email + password and issue an accessToken (15m) and refreshToken (7d) pair",
+    # --- Users & auth: only the first four are public ---
+    "POST /api/v1/users/register": "Register a user (username/email lowercased, password bcrypt-hashed by the pre-save hook); 400 on missing fields or duplicate identity",
+    "POST /api/v1/users/login": "Verify email + password, return public user plus accessToken (15m) and refreshToken (7d)",
     "POST /api/v1/users/logout": "Stateless logout — nothing is revoked server-side, the client just discards both tokens",
     "POST /api/v1/users/refresh": "Rotate both tokens from a valid refreshToken (401 on invalid/expired, 404 if the user is gone)",
-    "POST /api/v1/posts/create": "Create a post from name, description and age (400 when a field is missing)",
-    "GET /api/v1/posts/getPosts": "Return every post in the collection — consumed by the frontend posts page",
-    "PATCH /api/v1/posts/update/:id": "Update arbitrary fields of an existing post (400 empty body, 404 unknown id)",
-    "DELETE /api/v1/posts/delete/:id": "Delete a post by id (404 when no document matches)",
+    "GET /api/v1/users/me": "Return the authenticated user's public profile from req.user",
+    "PATCH /api/v1/users/me": "Update displayName, bio and/or avatarUrl on the authenticated user (400 when nothing updatable is provided)",
+    "GET /api/v1/users/:username": "Public profile for a username with isFollowing and isSelf flags computed for the viewer (404 when missing)",
+    "GET /api/v1/users/:username/posts": "List that user's posts, newest first, with limit (1-50) and optional before cursor (404 when the user is missing)",
+    "POST /api/v1/users/:username/follow": "Follow a user — idempotent upsert on Follow, increments both follower/following counters (400 for self-follow)",
+    "DELETE /api/v1/users/:username/follow": "Unfollow a user — delete the Follow edge and decrement counters with non-negative guards",
+    "GET /api/v1/users/:username/followers": "List up to 100 followers of a username, newest follows first",
+    "GET /api/v1/users/:username/following": "List up to 100 users followed by that username, newest follows first",
+    # --- Posts & engagement: all JWT-protected ---
+    "POST /api/v1/posts": "Create a post for req.user with content (<= 500 chars) and/or an image URL; 400 when both are empty",
+    "GET /api/v1/posts": "Explore the newest posts from everyone, paginated by limit (1-50) and before cursor, with likedByMe/isOwner flags",
+    "GET /api/v1/posts/feed": "Personalized feed: posts by the viewer plus users they follow, newest first, with the same pagination and viewer flags",
+    "GET /api/v1/posts/:id": "Fetch one post with author populated and likedByMe/isOwner flags (400 invalid id, 404 missing)",
+    "PATCH /api/v1/posts/:id": "Update content and/or image on the viewer's own post (403 otherwise, 400 empty body or invalid id)",
+    "DELETE /api/v1/posts/:id": "Delete the viewer's own post — admins may delete any — and cascade-delete its likes and comments",
+    "POST /api/v1/posts/:id/likes": "Like a post: unique (user, post) Like upsert plus likeCount increment; repeated calls are idempotent",
+    "DELETE /api/v1/posts/:id/likes": "Remove the viewer's Like and decrement likeCount with a non-negative guard",
+    "GET /api/v1/posts/:id/comments": "List up to 100 comments on a post, oldest first, with author populated and isOwner flags",
+    "POST /api/v1/posts/:id/comments": "Add a comment (<= 500 chars) and increment the post's commentCount",
+    "DELETE /api/v1/posts/:id/comments/:commentId": "Delete the viewer's own comment — admins may delete any — and decrement commentCount",
+    # --- Admin: JWT + role === admin ---
     "GET /api/v1/admin/users": "List all users with the password hash stripped",
     "GET /api/v1/admin/users/:id": "Fetch one user by id, password excluded (404 when missing)",
     "PATCH /api/v1/admin/users/:id": "Update user fields with validators on — role and password are explicitly stripped so an admin cannot escalate or reset passwords here",
-    "DELETE /api/v1/admin/users/:id": "Delete a user document permanently",
+    "DELETE /api/v1/admin/users/:id": "Delete a user document permanently (does not cascade their posts, likes, comments or follows)",
     "GET /api/v1/admin/posts": "List every post from the admin scope",
     "GET /api/v1/admin/posts/:id": "Fetch a single post by id (404 when missing)",
     "PATCH /api/v1/admin/posts/:id": "Update a post by id with schema validators enabled (400 empty body)",
-    "DELETE /api/v1/admin/posts/:id": "Delete a post by id (404 when missing)",
+    "DELETE /api/v1/admin/posts/:id": "Delete a post by id and cascade-delete its likes and comments (404 when missing)",
+}
+
+# Object-level guards enforced inside controllers (not expressible as route middleware).
+# "METHOD /full/path" -> fields merged into the endpoint and picked up by
+# build_html.build_permissions() for the Permissions tab.
+ENDPOINT_EXTRAS = {
+    "PATCH /api/v1/posts/:id": {
+        "objectLevel": True,
+        "permissionExpression": "post.author === req.user._id (controller returns 403 otherwise)",
+    },
+    "DELETE /api/v1/posts/:id": {
+        "objectLevel": True,
+        "permissionExpression": "post.author === req.user._id || req.user.role === 'admin'",
+    },
+    "DELETE /api/v1/posts/:id/comments/:commentId": {
+        "objectLevel": True,
+        "permissionExpression": "comment.author === req.user._id || req.user.role === 'admin'",
+    },
 }
 
 
@@ -242,6 +300,7 @@ def _scan_modules(root):
                 ep["handler"] = f"{handler} ({controller})" if controller else handler
             if expr:
                 ep["permissionExpression"] = expr
+            ep.update(ENDPOINT_EXTRAS.get(f"{method} {full}", {}))
             endpoints.append(ep)
 
         if not endpoints:
@@ -307,7 +366,8 @@ def _prerequisites():
     return {
         "description": (
             "No containers, no build step, no migrations. Two Node processes (API :4000, "
-            "EJS page server :5000) plus a reachable MongoDB database."
+            "EJS page server :5000) plus a reachable MongoDB database. The browser "
+            "stores a JWT pair in localStorage and retries a 401 once via /refresh."
         ),
         "tools": [
             {
@@ -355,7 +415,13 @@ def _prerequisites():
                 "step": 4,
                 "title": "Start the frontend page server on port 5000",
                 "command": "cd frontend && npm install && npm start",
-                "description": "Serves the EJS views at http://localhost:5000 (auth page at /, posts page at /posts).",
+                "description": "Serves the EJS views at http://localhost:5000: auth at /, feed at /feed, explore at /explore, profiles at /profile/:username and post detail at /post/:id. /posts redirects to /feed.",
+            },
+            {
+                "step": 5,
+                "title": "Register or log in to get a token pair",
+                "command": "POST http://localhost:4000/api/v1/users/login",
+                "description": "Every social and admin endpoint needs Authorization: Bearer <accessToken>. The frontend stores both tokens in localStorage and redirects to /feed after auth.",
             },
         ],
     }
@@ -368,6 +434,7 @@ def _tech_stack():
         "framework": "Express.js 5",
         "database": "MongoDB + Mongoose 8",
         "auth": "JWT — access 15m / refresh 7d",
+        "databaseModels": "Mongoose — User, Post, Comment, Like, Follow",
         "templating": "EJS",
     }
 
@@ -376,16 +443,18 @@ def _system_diagram():
     return {
         "description": (
             "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. "
-            "The browser calls the API directly with fetch(); only /api/v1/admin passes the "
-            "auth middleware chain. Mongoose is the single data-access layer."
+            "The browser calls the API with fetch() and a Bearer access token, refreshing "
+            "once on 401. Auth middleware runs on all /api/v1/admin routes, all "
+            "/api/v1/posts routes, and the non-auth /api/v1/users routes. Mongoose is the "
+            "single data-access layer over User, Post, Comment, Like and Follow collections."
         ),
         "subgraphs": [
             {
                 "id": "client_layer",
                 "label": "Client Layer (browser)",
                 "nodes": [
-                    {"id": "browser", "label": "Browser — auth.js / posts.js (fetch + localStorage)", "type": "app"},
-                    {"id": "page_server", "label": "EJS Page Server :5000 (frontend/index.js)", "type": "app"},
+                    {"id": "browser", "label": "Browser — auth.js / api.js / feed.js / explore.js / profile.js / post.js", "type": "app"},
+                    {"id": "page_server", "label": "EJS Page Server :5000 — /, /feed, /explore, /profile/:username, /post/:id", "type": "app"},
                 ],
             },
             {
@@ -393,33 +462,34 @@ def _system_diagram():
                 "label": "API Layer — Express 5 (backend/src)",
                 "nodes": [
                     {"id": "app_js", "label": "app.js — CORS + express.json() + router mounts", "type": "app"},
-                    {"id": "users_router", "label": "user.route.js (public)", "type": "app"},
-                    {"id": "posts_router", "label": "post.route.js (public)", "type": "app"},
-                    {"id": "admin_router", "label": "admin.route.js", "type": "app"},
+                    {"id": "users_router", "label": "user.route.js — 4 public auth + 8 JWT profile/social routes", "type": "app"},
+                    {"id": "posts_router", "label": "post.route.js — 11 JWT routes (feed, likes, comments)", "type": "app"},
+                    {"id": "admin_router", "label": "admin.route.js — JWT + admin role", "type": "app"},
                     {"id": "auth_mw", "label": "verifyAccessToken + requireAdmin", "type": "auth"},
-                    {"id": "controllers", "label": "user / post / admin controllers", "type": "app"},
+                    {"id": "controllers", "label": "user / post / admin controllers — ownership & counter updates", "type": "app"},
                 ],
             },
             {
                 "id": "data_layer",
                 "label": "Data Layer",
                 "nodes": [
-                    {"id": "mongoose", "label": "Mongoose models — User (bcrypt hook), Post", "type": "app"},
+                    {"id": "mongoose", "label": "Mongoose models — User (bcrypt), Post, Comment, Like, Follow", "type": "app"},
                     {"id": "mongodb", "label": "MongoDB (MONGODB_URI)", "type": "database"},
                 ],
             },
         ],
         "edges": [
-            {"from": "browser", "to": "page_server", "label": "GET / and /posts — EJS HTML"},
-            {"from": "browser", "to": "app_js", "label": "fetch() JSON over CORS :4000"},
+            {"from": "browser", "to": "page_server", "label": "GET /, /feed, /explore, /profile/:username, /post/:id — EJS HTML"},
+            {"from": "browser", "to": "app_js", "label": "fetch() JSON + Bearer token over CORS :4000; 401 → /users/refresh"},
             {"from": "app_js", "to": "users_router", "label": "app.use /api/v1/users"},
             {"from": "app_js", "to": "posts_router", "label": "app.use /api/v1/posts"},
             {"from": "app_js", "to": "admin_router", "label": "app.use /api/v1/admin"},
-            {"from": "admin_router", "to": "auth_mw", "label": "router.use(mw, mw)"},
-            {"from": "users_router", "to": "controllers", "label": "handler"},
-            {"from": "posts_router", "to": "controllers", "label": "handler"},
-            {"from": "auth_mw", "to": "controllers", "label": "next() when role is admin"},
-            {"from": "controllers", "to": "mongoose", "label": "Model.create / find / findByIdAndUpdate"},
+            {"from": "users_router", "to": "auth_mw", "label": "per-route verifyAccessToken on /me, :username/*"},
+            {"from": "posts_router", "to": "auth_mw", "label": "router.use(verifyAccessToken)"},
+            {"from": "admin_router", "to": "auth_mw", "label": "router.use(verifyAccessToken, requireAdmin)"},
+            {"from": "auth_mw", "to": "controllers", "label": "next() with req.user (admin routes also check role)"},
+            {"from": "users_router", "to": "controllers", "label": "public auth handlers"},
+            {"from": "controllers", "to": "mongoose", "label": "create / find / updateOne / deleteMany + $inc counters, populate author"},
             {"from": "mongoose", "to": "mongodb", "label": "MONGODB_URI"},
         ],
     }
@@ -453,12 +523,22 @@ def _core_layer():
                 "file": "backend/src/models/user.model.js",
                 "description": "bcrypt cost-10 hash in a pre('save') hook (fires only when the password changed); comparePassword() is the instance method used at login.",
             },
+            {
+                "name": "Object-level ownership",
+                "file": "backend/src/controllers/post.controller.js",
+                "description": "updatePost requires post.author === req.user._id; deletePost and deleteComment also allow req.user.role === 'admin' (403 otherwise).",
+            },
+            {
+                "name": "Pagination & Cursor",
+                "file": "backend/src/controllers/post.controller.js",
+                "description": "parseLimit clamps ?limit to 1-50 (default 20) and ?before is parsed as an ISO date for a createdAt $lt cursor on feed, explore and user posts.",
+            },
         ],
         "middleware": [
             {
                 "name": "verifyAccessToken",
                 "file": "backend/src/middleware/auth.middleware.js",
-                "description": "Reads Authorization: Bearer <accessToken>, verifies it, loads the user without the password hash into req.user.",
+                "description": "Reads Authorization: Bearer <accessToken>, verifies it, loads the user without the password hash into req.user. Applied per-route on users, router-wide on posts and admin.",
                 "guards": [
                     "Authorization: Bearer header present",
                     "JWT signature + expiry valid",
@@ -469,7 +549,7 @@ def _core_layer():
             {
                 "name": "requireAdmin",
                 "file": "backend/src/middleware/auth.middleware.js",
-                "description": "Second middleware on the admin router; runs after verifyAccessToken.",
+                "description": "Second middleware on the admin router only; runs after verifyAccessToken. Social ownership checks live in controllers instead.",
                 "guards": [
                     "req.user.role === 'admin'",
                     "403 Forbidden otherwise",
@@ -487,14 +567,20 @@ def _core_layer():
             {
                 "name": "JWT Token Service",
                 "file": "backend/src/controllers/user.controller.js",
-                "description": "generateAccessToken (payload id/email/username, 15m) and generateRefreshToken (payload id, 7d); both rotate on /refresh.",
+                "description": "generateAccessToken (payload id/email/username, 15m) and generateRefreshToken (payload id, 7d); both rotate on /refresh. The frontend retries a 401 once after refreshing.",
                 "exports": ["generateAccessToken", "generateRefreshToken"],
             },
             {
                 "name": "Mongoose Models",
                 "file": "backend/src/models/",
-                "description": "User (unique lowercased username/email, role enum user|admin, timestamps) and Post (name, description, age 1-150, timestamps).",
-                "exports": ["User", "Post"],
+                "description": "User (unique lowercased username/email, role enum, profile fields, follower/following counters), Post (author ref, content/image, like/comment counters, index on author+createdAt), Comment, Like and Follow (unique compound indexes).",
+                "exports": ["User", "Post", "Comment", "Like", "Follow"],
+            },
+            {
+                "name": "Engagement Counters",
+                "file": "backend/src/controllers/",
+                "description": "Likes, comments and follows upsert/delete unique documents and $inc counters on Post/User; deletes use $gt/$lt guards and a second update to clamp counters at zero.",
+                "exports": ["likePost", "unlikePost", "addComment", "deleteComment", "followUser", "unfollowUser"],
             },
         ],
     }
@@ -514,26 +600,26 @@ def _data_flow():
             },
             {
                 "step": "Router matched by mount path",
-                "detail": "/api/v1/users, /api/v1/posts or /api/v1/admin → the router registered in app.js. Route params such as :id land on req.params.",
+                "detail": "/api/v1/users, /api/v1/posts or /api/v1/admin → the router registered in app.js. Route params such as :id, :username and :commentId land on req.params; ?limit and ?before land on req.query.",
             },
             {
-                "step": "Auth middleware — only for /api/v1/admin",
-                "detail": "verifyAccessToken requires Authorization: Bearer <accessToken>, verifies it with JWT_ACCESS_SECRET and loads the user into req.user (401 otherwise). Users and posts routers skip this step entirely.",
+                "step": "Auth middleware — admin, posts and non-auth user routes",
+                "detail": "verifyAccessToken requires Authorization: Bearer <accessToken>, verifies it with JWT_ACCESS_SECRET and loads the user into req.user (401 otherwise). Register/login/logout/refresh skip it; the frontend retries once via POST /api/v1/users/refresh on a 401.",
                 "coreRef": "middleware",
             },
             {
-                "step": "Role guard — requireAdmin",
-                "detail": "Returns 403 unless req.user.role === 'admin'. Public routes fall through straight to the controller.",
+                "step": "Role guard — requireAdmin (admin router only)",
+                "detail": "Returns 403 unless req.user.role === 'admin'. Social routes use controller-level ownership checks instead of a role guard.",
                 "coreRef": "middleware",
             },
             {
                 "step": "Controller handler runs the business checks",
-                "detail": "Field presence and emptiness checks, duplicate-email lookup, 404 lookups — each handler wraps its own try/catch.",
+                "detail": "Field presence/length checks, id validation, duplicate-identity lookup, owner-or-admin checks, pagination parsing and 404 lookups — each handler wraps its own try/catch.",
                 "coreRef": "services",
             },
             {
                 "step": "Mongoose executes the database operation",
-                "detail": "create / find / findById / findByIdAndUpdate / findByIdAndDelete against the MONGODB_URI cluster (admin user reads use .select('-password')).",
+                "detail": "create / find / findById / findByIdAndUpdate / deleteMany / deleteOne plus updateOne with $inc counters and populate('author', ...) against the MONGODB_URI cluster (user reads use .select('-password')).",
                 "coreRef": "services",
             },
             {
@@ -546,11 +632,14 @@ def _data_flow():
             "The handler's own try/catch responds with res.status(4xx|500).json({ message, error })",
             "MongoDB connection failure is caught in config/database.js and calls process.exit(1)",
             "No global Express error handler is registered — an error thrown outside a try/catch reaches Express 5's default handler",
+            "A 401 from a social route makes the frontend call POST /api/v1/users/refresh once and replay the original request",
         ],
         "tenantIsolation": (
             "Single-tenant application: there is no tenant or organisation scoping. "
-            "Isolation is per-user only through JWT identity on admin routes; public user/post "
-            "routes are shared world-readable/writable."
+            "Identity comes from the JWT on every social/admin route: req.user._id scopes "
+            "profiles, feed, likes, comments and ownership checks; role === 'admin' is an "
+            "additional gate on /api/v1/admin and on post/comment deletions. Only "
+            "register/login/logout/refresh are truly public."
         ),
     }
 
@@ -562,17 +651,22 @@ def _swagger(modules):
         "openapi": "3.0.0",
         "servedAt": "n/a — no swagger route in this app",
         "swaggerUi": None,
-        "securityScheme": "bearerAuth (JWT Bearer Token — access token only)",
+        "securityScheme": "bearerAuth (JWT access token — required for all social and admin routes)",
         "servers": [
             {"url": "http://localhost:4000", "description": "Local Development Server (PORT in .env)"},
             {"url": "https://api.into2backend.example", "description": "Production (not deployed in this repo)"},
         ],
         "schemas": [
-            {"name": "UserPublic", "description": "id, username, email, role (user|admin), createdAt, updatedAt — password hash is always excluded"},
-            {"name": "RegisterRequest", "description": "username, email, password (minLength 6)"},
+            {"name": "UserPublic", "description": "id, username, displayName, bio, avatarUrl, followersCount, followingCount — email/role/password hash excluded from social responses"},
+            {"name": "RegisterRequest", "description": "username, email, password (minLength 6, bcrypt-hashed before save)"},
             {"name": "LoginRequest", "description": "email + password"},
-            {"name": "AuthTokensResponse", "description": "accessToken (15m) + refreshToken (7d) issued by POST /login and POST /refresh"},
-            {"name": "Post", "description": "id, name, description, age (1-150), createdAt, updatedAt"},
+            {"name": "AuthTokensResponse", "description": "accessToken (15m) + refreshToken (7d) plus public user, issued by POST /users/login and POST /users/refresh"},
+            {"name": "ProfileResponse", "description": "UserPublic plus isFollowing and isSelf flags computed for the authenticated viewer"},
+            {"name": "Post", "description": "id, author (populated username/displayName/avatarUrl), content (<= 500), image URL, likeCount, commentCount, likedByMe, isOwner, timestamps"},
+            {"name": "PaginationQuery", "description": "?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed and /:username/posts"},
+            {"name": "Comment", "description": "id, post, author (populated), content (<= 500), isOwner, timestamps"},
+            {"name": "LikeResult", "description": "{ message, liked, likeCount } returned by POST/DELETE /posts/:id/likes"},
+            {"name": "FollowList", "description": "Array of up to 100 public user summaries from /:username/followers or /:username/following"},
             {"name": "ErrorResponse", "description": "{ message, error? } used by every 4xx/5xx branch"},
         ],
     }
@@ -592,7 +686,7 @@ def _workspaces(data, root):
             "id": "frontend",
             "name": "Frontend (EJS page server)",
             "type": "frontend",
-            "description": "Server-rendered auth + posts pages; calls the API from the browser with fetch() and a localStorage access token.",
+            "description": "Server-rendered auth, feed, explore, profile and post-detail pages; calls the API from the browser with fetch() and a localStorage access token, retrying once through /users/refresh on 401.",
             "port": 5000,
             "entrypoint": "frontend/index.js",
         },
@@ -620,9 +714,10 @@ def apply(data, root):
     # meta
     meta = data.setdefault("meta", {})
     meta["displayName"] = "Into2Backend"
+    meta["version"] = "1.1.0"  # social feed / likes / comments / follows
     meta["description"] = (
-        "Express 5 + Mongoose REST API (posts CRUD, JWT auth, admin panel) with an "
-        "EJS page-server frontend."
+        "Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, "
+        "posts, likes, comments, admin panel) with an EJS page-server frontend."
     )
     meta["techStack"] = _tech_stack()
 
@@ -658,8 +753,18 @@ def apply(data, root):
                 "/api/v1/admin endpoint. There is no finer-grained permission model."
             )
         elif det["slug"] == "public":
-            det["adminPages"] = ["Auth page (frontend /)", "Posts page (frontend /posts)"]
-            det["description"] = "Endpoints reachable without any token."
+            det["adminPages"] = ["Auth page (frontend /)"]
+            det["description"] = "Register, login, logout and refresh — the only endpoints reachable without a token."
+        elif det["slug"] == "authenticated":
+            det["adminPages"] = [
+                "Feed page (/feed)", "Explore page (/explore)",
+                "Profile page (/profile/:username)", "Post detail (/post/:id)",
+            ]
+            det["description"] = (
+                "Any valid access token grants access; owner-only writes are "
+                "additionally enforced in controllers and flagged objectLevel on "
+                "the affected endpoints."
+            )
 
     # no SQL: Mongoose/MongoDB, keep the tab empty rather than inventing queries
     data["sqlQueries"] = []
