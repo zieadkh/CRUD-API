@@ -37,6 +37,7 @@ intro2backend/
 │       │   └── database.js
 │       ├── controllers/
 │       │   ├── admin.controller.js
+│       │   ├── message.controller.js
 │       │   ├── post.controller.js
 │       │   └── user.controller.js
 │       ├── middleware/
@@ -45,12 +46,16 @@ intro2backend/
 │       │   ├── comment.model.js
 │       │   ├── follow.model.js
 │       │   ├── like.model.js
+│       │   ├── message.model.js
 │       │   ├── post.model.js
 │       │   └── user.model.js
-│       └── routes/
-│           ├── admin.route.js
-│           ├── post.route.js
-│           └── user.route.js
+│       ├── routes/
+│       │   ├── admin.route.js
+│       │   ├── message.route.js
+│       │   ├── post.route.js
+│       │   └── user.route.js
+│       └── utils/
+│           └── query.js       # ObjectId + ?limit / ?before helpers
 ├── frontend/
 │   ├── index.js           # Express page server (port 5000)
 │   ├── package.json
@@ -60,6 +65,7 @@ intro2backend/
 │   │   ├── explore.ejs
 │   │   ├── profile.ejs
 │   │   ├── post.ejs
+│   │   ├── messages.ejs
 │   │   └── partials/nav.ejs
 │   └── public/
 │       ├── style.css
@@ -69,17 +75,18 @@ intro2backend/
 │       ├── feed.js
 │       ├── explore.js
 │       ├── profile.js
-│       └── post.js
+│       ├── post.js
+│       └── messages.js    # conversations, thread, 4s polling
 └── package.json           # Owns all backend dependencies
 ```
 
 - `backend/src/app.js`: Express app setup; mounts `/api/v1/users`, `/api/v1/posts`, and `/api/v1/admin` routers and enables CORS.
 - `backend/src/index.js`: Entry point; connects to MongoDB and starts the server.
 - `backend/src/config/`: Configuration files for constants and database.
-- `backend/src/controllers/`: Business logic for posts, users, and admin operations.
+- `backend/src/controllers/`: Business logic for posts, users, messaging, and admin operations.
 - `backend/src/middleware/auth.middleware.js`: `verifyAccessToken` (validates Bearer JWT and loads the fresh user from DB) and `requireAdmin` (rejects non-admins with 403).
-- `backend/src/models/`: Database schemas for posts and users.
-- `backend/src/routes/`: API routes for posts, users, and admin.
+- `backend/src/models/`: Database schemas for users, posts, comments, likes, follows, and messages.
+- `backend/src/routes/`: API routes for users, posts, messages, and admin.
 - `frontend/index.js`: Serves the EJS pages and static assets on port 5000.
 - `frontend/views/`: EJS templates for the auth (login/signup) page and the posts page.
 - `frontend/public/`: Client-side CSS and plain JavaScript using `fetch`.
@@ -121,6 +128,18 @@ All social endpoints (except register/login/refresh/logout) require `Authorizati
 | POST   | `/:id/comments`            | Add a comment. |
 | DELETE | `/:id/comments/:commentId` | Delete own comment (admin can delete any). |
 
+### Messaging (`/api/v1/messages`)
+
+All messaging routes require `Authorization: Bearer <accessToken>`. Delivery is REST + client-side polling (every 4s while the `/messages` page is visible); no WebSockets.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| GET    | `/conversations`        | List conversation peers with last message and unread count. |
+| GET    | `/:userId`              | Message history with a user (`?limit` 1–50, default 20; `?before` ISO date cursor), returned oldest first. |
+| POST   | `/:userId`              | Send a message (`{ content }`, 1–1000 chars) to a user by id. |
+| PATCH  | `/:userId/read`         | Mark all unread messages from that user as read. |
+| DELETE | `/:id`                  | Delete a message (sender or admin only). |
+
 ### Admin (`/api/v1/admin`)
 
 All admin routes require `Authorization: Bearer <accessToken>` and a user with `role === "admin"`.
@@ -145,6 +164,7 @@ All admin routes require `Authorization: Bearer <accessToken>` and a user with `
 | Explore  | `/explore`           | Latest posts from everyone. |
 | Profile  | `/profile/:username` | Profile, follow button, user's posts, edit own profile. |
 | Post     | `/post/:id`          | Single post with comments. |
+| Messages | `/messages`          | 1:1 conversations, message history, composer, and polling for new messages (`/messages/:username` opens a thread directly). |
 
 Flow: log in or sign up → tokens stored in `localStorage` → redirected to `/feed` → logout clears tokens and returns to `/`.
 

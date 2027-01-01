@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Messages - SocialApp</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-peer-username="<%= peerUsername %>">
+  <%- include('partials/nav') %>
+  <div class="container messages-layout">
+    <h1>Messages</h1>
+
+    <div class="messages-grid">
+      <div class="card conversations-panel">
+        <div class="space-between">
+          <h2>Conversations</h2>
+          <button type="button" id="refresh-conversations" class="small secondary">Refresh</button>
+        </div>
+        <div id="conversations"></div>
+      </div>
+
+      <div class="card thread-panel">
+        <div id="thread-header" class="space-between">
+          <strong>Select a conversation</strong>
+        </div>
+        <div id="messages-status" class="message"></div>
+        <div id="thread" class="message-thread">
+          <p class="empty">Choose a conversation to start messaging.</p>
+        </div>
+        <div id="load-older-row" class="load-older-row" hidden>
+          <button type="button" id="load-older" class="small secondary">Load older messages</button>
+        </div>
+        <form id="message-form" hidden>
+          <div class="row-inline">
+            <input type="text" id="message-input" placeholder="Write a message (max 1000 chars)" maxlength="1000" autocomplete="off">
+            <button type="submit">Send</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/messages.js"></script>
+</body>
+</html>
