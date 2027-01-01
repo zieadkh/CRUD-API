@@ -1,8 +1,8 @@
 {
   "meta": {
     "displayName": "Into2Backend",
-    "version": "1.1.0",
-    "description": "Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, posts, likes, comments, admin panel) with an EJS page-server frontend.",
+    "version": "1.2.0",
+    "description": "Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, posts, likes, comments, 1:1 messaging via REST + polling, admin panel) with an EJS page-server frontend.",
     "generatedAt": "2026-12-18",
     "techStack": {
       "runtime": "Node.js (ESM)",
@@ -97,7 +97,7 @@
     "edges": []
   },
   "systemArchitectureDiagram": {
-    "description": "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API with fetch() and a Bearer access token, refreshing once on 401. Auth middleware runs on all /api/v1/admin routes, all /api/v1/posts routes, and the non-auth /api/v1/users routes. Mongoose is the single data-access layer over User, Post, Comment, Like and Follow collections.",
+    "description": "Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API with fetch() and a Bearer access token, refreshing once on 401. Auth middleware runs on all /api/v1/admin, /api/v1/posts and /api/v1/messages routes, and on the non-auth /api/v1/users routes. The /messages page polls the REST messaging endpoints every 4s while visible. Mongoose is the single data-access layer over User, Post, Comment, Like, Follow and Message collections.",
     "subgraphs": [
       {
         "id": "client_layer",
@@ -105,12 +105,12 @@
         "nodes": [
           {
             "id": "browser",
-            "label": "Browser \u2014 auth.js / api.js / feed.js / explore.js / profile.js / post.js",
+            "label": "Browser \u2014 auth.js / api.js / feed.js / explore.js / profile.js / post.js / messages.js (4s polling)",
             "type": "app"
           },
           {
             "id": "page_server",
-            "label": "EJS Page Server :5000 \u2014 /, /feed, /explore, /profile/:username, /post/:id",
+            "label": "EJS Page Server :5000 \u2014 /, /feed, /explore, /profile/:username, /post/:id, /messages",
             "type": "app"
           }
         ]
@@ -140,13 +140,18 @@
             "type": "app"
           },
           {
+            "id": "messages_router",
+            "label": "message.route.js \u2014 5 JWT 1:1 messaging routes",
+            "type": "app"
+          },
+          {
             "id": "auth_mw",
             "label": "verifyAccessToken + requireAdmin",
             "type": "auth"
           },
           {
             "id": "controllers",
-            "label": "user / post / admin controllers \u2014 ownership & counter updates",
+            "label": "user / post / admin / message controllers \u2014 ownership & counter updates",
             "type": "app"
           }
         ]
@@ -157,7 +162,7 @@
         "nodes": [
           {
             "id": "mongoose",
-            "label": "Mongoose models \u2014 User (bcrypt), Post, Comment, Like, Follow",
+            "label": "Mongoose models \u2014 User (bcrypt), Post, Comment, Like, Follow, Message",
             "type": "app"
           },
           {
@@ -172,12 +177,12 @@
       {
         "from": "browser",
         "to": "page_server",
-        "label": "GET /, /feed, /explore, /profile/:username, /post/:id \u2014 EJS HTML"
+        "label": "GET /, /feed, /explore, /profile/:username, /post/:id, /messages \u2014 EJS HTML"
       },
       {
         "from": "browser",
         "to": "app_js",
-        "label": "fetch() JSON + Bearer token over CORS :4000; 401 \u2192 /users/refresh"
+        "label": "fetch() JSON + Bearer token over CORS :4000; 401 \u2192 /users/refresh; /messages polls every 4s"
       },
       {
         "from": "app_js",
@@ -193,6 +198,21 @@
         "from": "app_js",
         "to": "admin_router",
         "label": "app.use /api/v1/admin"
+      },
+      {
+        "from": "app_js",
+        "to": "messages_router",
+        "label": "app.use /api/v1/messages"
+      },
+      {
+        "from": "messages_router",
+        "to": "auth_mw",
+        "label": "router.use(verifyAccessToken)"
+      },
+      {
+        "from": "messages_router",
+        "to": "controllers",
+        "label": "send / history / conversations / read / delete handlers"
       },
       {
         "from": "users_router",
@@ -232,7 +252,7 @@
     ]
   },
   "swaggerSchemas": {
-    "matchStatus": "Verified Parity (31/31 Endpoints)",
+    "matchStatus": "Verified Parity (36/36 Endpoints)",
     "openapi": "3.0.0",
     "servedAt": "n/a \u2014 no swagger route in this app",
     "swaggerUi": null,
@@ -274,7 +294,7 @@
       },
       {
         "name": "PaginationQuery",
-        "description": "?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed and /:username/posts"
+        "description": "?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed, /:username/posts and /messages/:userId"
       },
       {
         "name": "Comment",
@@ -287,6 +307,14 @@
       {
         "name": "FollowList",
         "description": "Array of up to 100 public user summaries from /:username/followers or /:username/following"
+      },
+      {
+        "name": "Message",
+        "description": "id, sender and recipient (populated username/displayName/avatarUrl), content (<= 1000), readAt (Date or null), timestamps"
+      },
+      {
+        "name": "ConversationSummary",
+        "description": "{ peer, lastMessage, unreadCount } returned by GET /messages/conversations, sorted by lastMessage.createdAt desc"
       },
       {
         "name": "ErrorResponse",
@@ -577,7 +605,7 @@
           "path": "/users/:id",
           "auth": true,
           "permission": "admin:manage",
-          "description": "Delete a user document permanently (does not cascade their posts, likes, comments or follows)",
+          "description": "Delete a user document permanently and cascade-delete their sent/received messages (does not cascade their posts, likes, comments or follows)",
           "handler": "deleteUser (backend/src/controllers/admin.controller.js)",
           "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
         },
@@ -616,6 +644,74 @@
           "description": "Delete a post by id and cascade-delete its likes and comments (404 when missing)",
           "handler": "deletePostById (backend/src/controllers/admin.controller.js)",
           "permissionExpression": "req.user.role === 'admin' (requireAdmin middleware)"
+        }
+      ]
+    },
+    {
+      "id": "messaging",
+      "name": "Messaging",
+      "basePath": "/api/v1/messages",
+      "description": "1:1 direct messaging via REST + 4s client polling. The whole router sits behind verifyAccessToken. Messages are stored with sender, recipient, content (<= 1000 chars), readAt and timestamps; conversations and unread counts are derived from the Message collection with a MongoDB aggregation. Any authenticated user can message any other existing user (self-messages rejected); a sender or admin may delete a message, and admin user deletion cascades the user's messages.",
+      "color": "#8b5cf6",
+      "icon": "\ud83d\udcac",
+      "files": [
+        "backend/src/routes/message.route.js",
+        "backend/src/controllers/message.controller.js",
+        "backend/src/models/message.model.js",
+        "backend/src/utils/query.js",
+        "backend/src/middleware/auth.middleware.js",
+        "frontend/views/messages.ejs",
+        "frontend/public/messages.js"
+      ],
+      "permissions": [
+        "authenticated"
+      ],
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/conversations",
+          "auth": true,
+          "permission": "authenticated",
+          "description": "List distinct conversation peers with last message and unread count (most recent first)",
+          "handler": "getConversations (backend/src/controllers/message.controller.js)",
+          "permissionExpression": "verifyAccessToken (router.use)"
+        },
+        {
+          "method": "GET",
+          "path": "/:userId?limit=&before=",
+          "auth": true,
+          "permission": "authenticated",
+          "description": "Chronological message history between the viewer and :userId, cursor-paginated (limit 1-50, default 20)",
+          "handler": "getMessages (backend/src/controllers/message.controller.js)",
+          "permissionExpression": "verifyAccessToken (router.use)"
+        },
+        {
+          "method": "POST",
+          "path": "/:userId",
+          "auth": true,
+          "permission": "authenticated",
+          "description": "Send a message ({ content }, 1-1000 chars) to an existing user; rejects self-messages with 400",
+          "handler": "sendMessage (backend/src/controllers/message.controller.js)",
+          "permissionExpression": "verifyAccessToken (router.use)"
+        },
+        {
+          "method": "PATCH",
+          "path": "/:userId/read",
+          "auth": true,
+          "permission": "authenticated",
+          "description": "Mark all unread messages from :userId to the viewer as read (sets readAt)",
+          "handler": "markRead (backend/src/controllers/message.controller.js)",
+          "permissionExpression": "verifyAccessToken (router.use)"
+        },
+        {
+          "method": "DELETE",
+          "path": "/:id",
+          "auth": true,
+          "permission": "authenticated",
+          "description": "Delete a message by id \u2014 sender or admin only (403 otherwise)",
+          "handler": "deleteMessage (backend/src/controllers/message.controller.js)",
+          "objectLevel": true,
+          "permissionExpression": "message.sender === req.user._id || req.user.role === 'admin'"
         }
       ]
     }
@@ -894,19 +990,42 @@
             "method": "DELETE",
             "path": "/api/v1/posts/:id",
             "objectLevel": true
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/messages/conversations"
+          },
+          {
+            "method": "GET",
+            "path": "/api/v1/messages/:userId"
+          },
+          {
+            "method": "POST",
+            "path": "/api/v1/messages/:userId"
+          },
+          {
+            "method": "PATCH",
+            "path": "/api/v1/messages/:userId/read"
+          },
+          {
+            "method": "DELETE",
+            "path": "/api/v1/messages/:id",
+            "objectLevel": true
           }
         ],
         "adminPages": [
           "Feed page (/feed)",
           "Explore page (/explore)",
           "Profile page (/profile/:username)",
-          "Post detail (/post/:id)"
+          "Post detail (/post/:id)",
+          "Messages page (/messages)"
         ],
         "objectLevel": true,
         "expressions": [
           "comment.author === req.user._id || req.user.role === 'admin'",
           "post.author === req.user._id (controller returns 403 otherwise)",
-          "post.author === req.user._id || req.user.role === 'admin'"
+          "post.author === req.user._id || req.user.role === 'admin'",
+          "message.sender === req.user._id || req.user.role === 'admin'"
         ],
         "description": "Any valid access token grants access; owner-only writes are additionally enforced in controllers and flagged objectLevel on the affected endpoints."
       },

@@ -2,6 +2,7 @@ import { User } from "../models/user.model.js";
 import { Post } from "../models/post.model.js";
 import { Like } from "../models/like.model.js";
 import { Comment } from "../models/comment.model.js";
+import { Message } from "../models/message.model.js";
 
 // ---------- Users ----------
 
@@ -46,6 +47,9 @@ const deleteUser = async (req, res) => {
   try {
     const user = await User.findByIdAndDelete(req.params.id);
     if (!user) return res.status(404).json({ message: "User not found" });
+    await Message.deleteMany({
+      $or: [{ sender: user._id }, { recipient: user._id }],
+    });
     res.status(200).json({ message: "User deleted successfully" });
   } catch (error) {
     res.status(500).json({ message: "Internal Server Error", error: error.message });

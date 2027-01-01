@@ -36,6 +36,14 @@ app.get("/post/:id", (req, res) => {
   res.render("post", { postId: req.params.id });
 });
 
+app.get("/messages", (req, res) => {
+  res.render("messages", { peerUsername: "" });
+});
+
+app.get("/messages/:username", (req, res) => {
+  res.render("messages", { peerUsername: req.params.username });
+});
+
 app.listen(PORT, () => {
   console.log(`Frontend running at http://localhost:${PORT}`);
 });

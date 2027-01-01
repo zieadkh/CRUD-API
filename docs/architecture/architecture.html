@@ -1097,7 +1097,7 @@
         </div>
         <div class="sidebar-badges" style="margin-top:0; display: flex; align-items: center; gap: 8px;">
             <button class="btn-pdf" onclick="exportPDF()">📄 Export PDF</button>
-            <span class="badge">v1.1.0</span>
+            <span class="badge">v1.2.0</span>
             <span class="badge">JavaScript</span>
             <span class="badge badge-green">Generated 2026-12-18</span>
         </div>
@@ -1120,7 +1120,7 @@
             </button>
             <button class="nav-btn" onclick="showTab('modules', this)">
                 <div class="nav-btn-left"><span>&#128230;</span> <span>API Modules</span></div>
-                <span class="nav-count">3</span>
+                <span class="nav-count">4</span>
             </button>
             <button class="nav-btn" onclick="showTab('sysarch', this)">
                 <div class="nav-btn-left"><span>&#127963;</span> <span>System Architecture</span></div>
@@ -1161,8 +1161,8 @@
     <!-- 1. OVERVIEW -->
     <div class="section active" id="sec-overview">
         <div class="stats">
-            <div class="stat"><div class="stat-num">3</div><div class="stat-lbl">API Modules</div></div>
-            <div class="stat"><div class="stat-num">31</div><div class="stat-lbl">Total Endpoints</div></div>
+            <div class="stat"><div class="stat-num">4</div><div class="stat-lbl">API Modules</div></div>
+            <div class="stat"><div class="stat-num">36</div><div class="stat-lbl">Total Endpoints</div></div>
             <div class="stat"><div class="stat-num">0</div><div class="stat-lbl">Docker Services</div></div>
             <div class="stat"><div class="stat-num">3</div><div class="stat-lbl">Permissions</div></div>
             <div class="stat"><div class="stat-num">0</div><div class="stat-lbl">SQL Queries</div></div>
@@ -1589,7 +1589,7 @@
                     <span class="method DELETE">DELETE</span>
                     <div style="flex:1">
                         <div class="ep-path">/users/:id<span class="lock" title="req.user.role === &#x27;admin&#x27; (requireAdmin middleware)">🔒 admin:manage</span></div>
-                        <div class="ep-desc">Delete a user document permanently (does not cascade their posts, likes, comments or follows)</div>
+                        <div class="ep-desc">Delete a user document permanently and cascade-delete their sent/received messages (does not cascade their posts, likes, comments or follows)</div>
                     </div>
                     <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
                 </div>
@@ -1632,6 +1632,65 @@
 
             </div>
 
+            <div class="card mod-card">
+                <div class="color-bar" style="background: #8b5cf6"></div>
+                <div class="chead">
+                    <span style="font-size:22px">💬</span>
+                    <div>
+                        <div class="card-title">Messaging</div>
+                        <div class="card-sub" style="font-family: var(--font-code);">/api/v1/messages</div>
+                    </div>
+                </div>
+                <div class="card-desc">1:1 direct messaging via REST + 4s client polling. The whole router sits behind verifyAccessToken. Messages are stored with sender, recipient, content (&lt;= 1000 chars), readAt and timestamps; conversations and unread counts are derived from the Message collection with a MongoDB aggregation. Any authenticated user can message any other existing user (self-messages rejected); a sender or admin may delete a message, and admin user deletion cascades the user&#x27;s messages.</div>
+                <div style="margin-bottom:10px"><span class="tag tp">authenticated</span></div>
+                
+                <div class="endpoint clickable-ep" data-method="GET" data-path="/api/v1/messages/conversations" onclick="openApiPromptFromEl(this)" title="Click to view AI Senior Developer prompt">
+                    <span class="method GET">GET</span>
+                    <div style="flex:1">
+                        <div class="ep-path">/conversations<span class="lock" title="verifyAccessToken (router.use)">🔒 authenticated</span></div>
+                        <div class="ep-desc">List distinct conversation peers with last message and unread count (most recent first)</div>
+                    </div>
+                    <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
+                </div>
+
+                <div class="endpoint clickable-ep" data-method="GET" data-path="/api/v1/messages/:userId?limit=&amp;before=" onclick="openApiPromptFromEl(this)" title="Click to view AI Senior Developer prompt">
+                    <span class="method GET">GET</span>
+                    <div style="flex:1">
+                        <div class="ep-path">/:userId?limit=&amp;before=<span class="lock" title="verifyAccessToken (router.use)">🔒 authenticated</span></div>
+                        <div class="ep-desc">Chronological message history between the viewer and :userId, cursor-paginated (limit 1-50, default 20)</div>
+                    </div>
+                    <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
+                </div>
+
+                <div class="endpoint clickable-ep" data-method="POST" data-path="/api/v1/messages/:userId" onclick="openApiPromptFromEl(this)" title="Click to view AI Senior Developer prompt">
+                    <span class="method POST">POST</span>
+                    <div style="flex:1">
+                        <div class="ep-path">/:userId<span class="lock" title="verifyAccessToken (router.use)">🔒 authenticated</span></div>
+                        <div class="ep-desc">Send a message ({ content }, 1-1000 chars) to an existing user; rejects self-messages with 400</div>
+                    </div>
+                    <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
+                </div>
+
+                <div class="endpoint clickable-ep" data-method="PATCH" data-path="/api/v1/messages/:userId/read" onclick="openApiPromptFromEl(this)" title="Click to view AI Senior Developer prompt">
+                    <span class="method PATCH">PATCH</span>
+                    <div style="flex:1">
+                        <div class="ep-path">/:userId/read<span class="lock" title="verifyAccessToken (router.use)">🔒 authenticated</span></div>
+                        <div class="ep-desc">Mark all unread messages from :userId to the viewer as read (sets readAt)</div>
+                    </div>
+                    <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
+                </div>
+
+                <div class="endpoint clickable-ep" data-method="DELETE" data-path="/api/v1/messages/:id" onclick="openApiPromptFromEl(this)" title="Click to view AI Senior Developer prompt">
+                    <span class="method DELETE">DELETE</span>
+                    <div style="flex:1">
+                        <div class="ep-path">/:id<span class="lock" title="message.sender === req.user._id || req.user.role === &#x27;admin&#x27;">🔒 authenticated</span><span class="lock" title="message.sender === req.user._id || req.user.role === &#x27;admin&#x27;">🔎 object-level</span></div>
+                        <div class="ep-desc">Delete a message by id — sender or admin only (403 otherwise)</div>
+                    </div>
+                    <button class="btn-prompt-copy" onclick="event.stopPropagation(); copyApiPromptDirectFromEl(this.parentElement)" title="Copy AI Prompt">📋 Prompt</button>
+                </div>
+
+            </div>
+
         </div>
     </div>
 
@@ -1645,7 +1704,7 @@
                     <div class="card-sub">High-level software architecture, layered boundaries, and component relationships</div>
                 </div>
             </div>
-            <p class="card-desc">Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API with fetch() and a Bearer access token, refreshing once on 401. Auth middleware runs on all /api/v1/admin routes, all /api/v1/posts routes, and the non-auth /api/v1/users routes. Mongoose is the single data-access layer over User, Post, Comment, Like and Follow collections.</p>
+            <p class="card-desc">Two Express processes: an EJS page server on :5000 and the JSON API on :4000. The browser calls the API with fetch() and a Bearer access token, refreshing once on 401. Auth middleware runs on all /api/v1/admin, /api/v1/posts and /api/v1/messages routes, and on the non-auth /api/v1/users routes. The /messages page polls the REST messaging endpoints every 4s while visible. Mongoose is the single data-access layer over User, Post, Comment, Like, Follow and Message collections.</p>
             <div class="diagram-box">
                 <div id="sysarchMermaid" style="width: 100%; min-height: 500px; display: flex; justify-content: center; align-items: center;"></div>
                 <script type="text/plain" id="sysarchMermaidSrc">
@@ -1665,8 +1724,8 @@ flowchart TB
     classDef registry fill:#0c4a6e,stroke:#38bdf8,stroke-width:2px,color:#fff;
     classDef config fill:#3f3f46,stroke:#d4d4d8,stroke-width:2px,color:#fff;
     subgraph sg_client_layer["Client Layer browser"]
-        browser["Browser  auth.js  api.js  feed.js  explore.js  profile.js  post.js"]
-        page_server["EJS Page Server :5000   feed explore profile:username post:id"]
+        browser["Browser  auth.js  api.js  feed.js  explore.js  profile.js  post.js  messages.js 4s polling"]
+        page_server["EJS Page Server :5000   feed explore profile:username post:id messages"]
     end
 
     subgraph sg_api_layer["API Layer  Express 5 backendsrc"]
@@ -1674,20 +1733,24 @@ flowchart TB
         users_router["user.route.js  4 public auth  8 JWT profilesocial routes"]
         posts_router["post.route.js  11 JWT routes feed likes comments"]
         admin_router["admin.route.js  JWT  admin role"]
+        messages_router["message.route.js  5 JWT 1:1 messaging routes"]
         auth_mw["verifyAccessToken  requireAdmin"]
-        controllers["user  post  admin controllers  ownership  counter updates"]
+        controllers["user  post  admin  message controllers  ownership  counter updates"]
     end
 
     subgraph sg_data_layer["Data Layer"]
-        mongoose["Mongoose models  User bcrypt Post Comment Like Follow"]
+        mongoose["Mongoose models  User bcrypt Post Comment Like Follow Message"]
         mongodb["MongoDB MONGODB_URI"]
     end
 
-    browser -->|"GET  feed explore profile:username post:id  EJS HTML"| page_server
-    browser -->|"fetch JSON  Bearer token over CORS :4000 401  usersrefresh"| app_js
+    browser -->|"GET  feed explore profile:username post:id messages  EJS HTML"| page_server
+    browser -->|"fetch JSON  Bearer token over CORS :4000 401  usersrefresh messages polls every 4s"| app_js
     app_js -->|"app.use apiv1users"| users_router
     app_js -->|"app.use apiv1posts"| posts_router
     app_js -->|"app.use apiv1admin"| admin_router
+    app_js -->|"app.use apiv1messages"| messages_router
+    messages_router -->|"router.useverifyAccessToken"| auth_mw
+    messages_router -->|"send  history  conversations  read  delete handlers"| controllers
     users_router -->|"per-route verifyAccessToken on me :username"| auth_mw
     posts_router -->|"router.useverifyAccessToken"| auth_mw
     admin_router -->|"router.useverifyAccessToken requireAdmin"| auth_mw
@@ -1696,7 +1759,7 @@ flowchart TB
     controllers -->|"create  find  updateOne  deleteMany  inc counters populate author"| mongoose
     mongoose -->|"MONGODB_URI"| mongodb
 
-    class browser,page_server,app_js,users_router,posts_router,admin_router,controllers,mongoose app;
+    class browser,page_server,app_js,users_router,posts_router,admin_router,messages_router,controllers,mongoose app;
     class auth_mw auth;
     class mongodb database;
 
@@ -1737,9 +1800,9 @@ flowchart TB
                 <span style="font-size:28px">&#9889;</span>
                 <div>
                     <div class="card-title">Swagger & OpenAPI 3.0 API Specification & Explorer</div>
-                    <div class="card-sub">Interactive REST API documentation generated from architecture manifest (31 Endpoints)</div>
+                    <div class="card-sub">Interactive REST API documentation generated from architecture manifest (36 Endpoints)</div>
                 </div>
-                <span class="badge badge-green" style="margin-left:auto; font-size: 12px; padding: 6px 12px;">STATUS: VERIFIED PARITY (31/31 ENDPOINTS)</span>
+                <span class="badge badge-green" style="margin-left:auto; font-size: 12px; padding: 6px 12px;">STATUS: VERIFIED PARITY (36/36 ENDPOINTS)</span>
             </div>
 
             <div class="grid4" style="margin-top: 15px;">
@@ -1765,7 +1828,7 @@ flowchart TB
         <!-- View Mode Selector -->
         <div style="display: flex; gap: 8px; margin-bottom: 16px;">
             <button class="sub-tab-btn active" onclick="switchSwaggerView('ui', this)">&#9889; Interactive Swagger UI</button>
-            <button class="sub-tab-btn" onclick="switchSwaggerView('catalog', this)">&#128216; API Endpoint Catalog & cURL (31)</button>
+            <button class="sub-tab-btn" onclick="switchSwaggerView('catalog', this)">&#128216; API Endpoint Catalog & cURL (36)</button>
             <button class="sub-tab-btn" onclick="switchSwaggerView('json', this)">&#128220; OpenAPI 3.0 JSON Spec</button>
         </div>
 
@@ -2166,7 +2229,7 @@ flowchart TB
                             <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/admin/users/:id</span>
                             <span class="tag tb" style="font-size:10px; margin-left:auto;" title="req.user.role === &#x27;admin&#x27; (requireAdmin middleware)">&#128273; admin:manage</span>
                         </div>
-                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Delete a user document permanently (does not cascade their posts, likes, comments or follows)</div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Delete a user document permanently and cascade-delete their sent/received messages (does not cascade their posts, likes, comments or follows)</div>
                         <div style="margin-top: 8px;">
                             <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
                             <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X DELETE &quot;http://localhost:4000/api/v1/admin/users/:id&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot;</code>
@@ -2228,6 +2291,85 @@ flowchart TB
                 </div>
             </div>
 
+            <div class="card" style="margin-bottom: 20px;">
+                <div class="chead" style="margin-bottom: 12px;">
+                    <span style="font-size: 22px;">💬</span>
+                    <div>
+                        <div class="card-title">Messaging API Module</div>
+                        <div class="card-sub">Base Path: <code>/api/v1/messages</code> | 5 Endpoints</div>
+                    </div>
+                </div>
+
+                <div class="grid1" style="gap: 12px;">
+
+                    <div style="background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span class="tag tg" style="font-weight: 700; font-size: 11px;">GET</span>
+                            <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/messages/conversations</span>
+                            <span class="tag tb" style="font-size:10px; margin-left:auto;" title="verifyAccessToken (router.use)">&#128273; authenticated</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">List distinct conversation peers with last message and unread count (most recent first)</div>
+                        <div style="margin-top: 8px;">
+                            <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
+                            <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X GET &quot;http://localhost:4000/api/v1/messages/conversations&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot;</code>
+                        </div>
+                    </div>
+
+                    <div style="background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span class="tag tg" style="font-weight: 700; font-size: 11px;">GET</span>
+                            <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/messages/:userId?limit=&amp;before=</span>
+                            <span class="tag tb" style="font-size:10px; margin-left:auto;" title="verifyAccessToken (router.use)">&#128273; authenticated</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Chronological message history between the viewer and :userId, cursor-paginated (limit 1-50, default 20)</div>
+                        <div style="margin-top: 8px;">
+                            <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
+                            <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X GET &quot;http://localhost:4000/api/v1/messages/:userId?limit=&amp;before=&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot;</code>
+                        </div>
+                    </div>
+
+                    <div style="background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span class="tag tb" style="font-weight: 700; font-size: 11px;">POST</span>
+                            <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/messages/:userId</span>
+                            <span class="tag tb" style="font-size:10px; margin-left:auto;" title="verifyAccessToken (router.use)">&#128273; authenticated</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Send a message ({ content }, 1-1000 chars) to an existing user; rejects self-messages with 400</div>
+                        <div style="margin-top: 8px;">
+                            <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
+                            <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X POST &quot;http://localhost:4000/api/v1/messages/:userId&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot; -H &quot;Content-Type: application/json&quot; -d &#x27;{&quot;key&quot;:&quot;value&quot;}&#x27;</code>
+                        </div>
+                    </div>
+
+                    <div style="background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span class="tag ty" style="font-weight: 700; font-size: 11px;">PATCH</span>
+                            <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/messages/:userId/read</span>
+                            <span class="tag tb" style="font-size:10px; margin-left:auto;" title="verifyAccessToken (router.use)">&#128273; authenticated</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Mark all unread messages from :userId to the viewer as read (sets readAt)</div>
+                        <div style="margin-top: 8px;">
+                            <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
+                            <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X PATCH &quot;http://localhost:4000/api/v1/messages/:userId/read&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot; -H &quot;Content-Type: application/json&quot; -d &#x27;{&quot;key&quot;:&quot;value&quot;}&#x27;</code>
+                        </div>
+                    </div>
+
+                    <div style="background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span class="tag tr" style="font-weight: 700; font-size: 11px;">DELETE</span>
+                            <span style="font-family: var(--font-code); font-weight: 600; font-size: 13px; color: var(--text);">/api/v1/messages/:id</span>
+                            <span class="tag tb" style="font-size:10px; margin-left:auto;" title="message.sender === req.user._id || req.user.role === &#x27;admin&#x27;">&#128273; authenticated</span><span class="tag tp" style="font-size:10px;" title="message.sender === req.user._id || req.user.role === &#x27;admin&#x27;">&#128270; object-level</span>
+                        </div>
+                        <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">Delete a message by id — sender or admin only (403 otherwise)</div>
+                        <div style="margin-top: 8px;">
+                            <div style="font-size: 10px; color: var(--muted); margin-bottom: 2px;">cURL Snippet:</div>
+                            <code style="display: block; font-size: 11px; color: var(--accent); background: var(--bg); padding: 6px 10px; border-radius: 4px; overflow-x: auto;">curl -X DELETE &quot;http://localhost:4000/api/v1/messages/:id&quot; -H &quot;Authorization: Bearer $JWT_TOKEN&quot;</code>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
         </div>
 
         <!-- Pane 3: Raw OpenAPI 3.0 JSON Spec -->
@@ -2241,8 +2383,8 @@ flowchart TB
   &quot;openapi&quot;: &quot;3.0.0&quot;,
   &quot;info&quot;: {
     &quot;title&quot;: &quot;Into2Backend&quot;,
-    &quot;version&quot;: &quot;1.1.0&quot;,
-    &quot;description&quot;: &quot;Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, posts, likes, comments, admin panel) with an EJS page-server frontend.&quot;
+    &quot;version&quot;: &quot;1.2.0&quot;,
+    &quot;description&quot;: &quot;Express 5 + Mongoose social REST API (JWT auth, profiles, follows, feed, posts, likes, comments, 1:1 messaging via REST + polling, admin panel) with an EJS page-server frontend.&quot;
   },
   &quot;servers&quot;: [
     {
@@ -2266,6 +2408,10 @@ flowchart TB
     {
       &quot;name&quot;: &quot;Admin&quot;,
       &quot;description&quot;: &quot;Admin-only management API. The whole router sits behind verifyAccessToken + requireAdmin (Authorization: Bearer token and user.role === &#x27;admin&#x27;). PATCH /users/:id strips role and password to prevent privilege escalation; deleting a post also removes its likes and comments.&quot;
+    },
+    {
+      &quot;name&quot;: &quot;Messaging&quot;,
+      &quot;description&quot;: &quot;1:1 direct messaging via REST + 4s client polling. The whole router sits behind verifyAccessToken. Messages are stored with sender, recipient, content (&lt;= 1000 chars), readAt and timestamps; conversations and unread counts are derived from the Message collection with a MongoDB aggregation. Any authenticated user can message any other existing user (self-messages rejected); a sender or admin may delete a message, and admin user deletion cascades the user&#x27;s messages.&quot;
     }
   ],
   &quot;paths&quot;: {
@@ -3666,8 +3812,8 @@ flowchart TB
         &quot;tags&quot;: [
           &quot;Admin&quot;
         ],
-        &quot;summary&quot;: &quot;Delete a user document permanently (does not cascade their posts, likes, comments or follows)&quot;,
-        &quot;description&quot;: &quot;Delete a user document permanently (does not cascade their posts, likes, comments or follows) | Required Permission: `admin:manage`&quot;,
+        &quot;summary&quot;: &quot;Delete a user document permanently and cascade-delete their sent/received messages (does not cascade their posts, likes, comments or follows)&quot;,
+        &quot;description&quot;: &quot;Delete a user document permanently and cascade-delete their sent/received messages (does not cascade their posts, likes, comments or follows) | Required Permission: `admin:manage`&quot;,
         &quot;parameters&quot;: [
           {
             &quot;name&quot;: &quot;id&quot;,
@@ -3924,6 +4070,287 @@ flowchart TB
           }
         ]
       }
+    },
+    &quot;/api/v1/messages/conversations&quot;: {
+      &quot;get&quot;: {
+        &quot;tags&quot;: [
+          &quot;Messaging&quot;
+        ],
+        &quot;summary&quot;: &quot;List distinct conversation peers with last message and unread count (most recent first)&quot;,
+        &quot;description&quot;: &quot;List distinct conversation peers with last message and unread count (most recent first) | Required Permission: `authenticated`&quot;,
+        &quot;parameters&quot;: [],
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful Request&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;example&quot;: {
+                  &quot;success&quot;: true,
+                  &quot;data&quot;: {}
+                }
+              }
+            }
+          },
+          &quot;400&quot;: {
+            &quot;description&quot;: &quot;Invalid payload parameters&quot;
+          },
+          &quot;401&quot;: {
+            &quot;description&quot;: &quot;Missing or expired JWT Bearer token&quot;
+          },
+          &quot;403&quot;: {
+            &quot;description&quot;: &quot;Forbidden - Insufficient permissions&quot;
+          },
+          &quot;422&quot;: {
+            &quot;description&quot;: &quot;Validation error&quot;
+          },
+          &quot;500&quot;: {
+            &quot;description&quot;: &quot;Internal server error&quot;
+          }
+        },
+        &quot;security&quot;: [
+          {
+            &quot;bearerAuth&quot;: []
+          }
+        ]
+      }
+    },
+    &quot;/api/v1/messages/{userId}?limit=&amp;before=&quot;: {
+      &quot;get&quot;: {
+        &quot;tags&quot;: [
+          &quot;Messaging&quot;
+        ],
+        &quot;summary&quot;: &quot;Chronological message history between the viewer and :userId, cursor-paginated (limit 1-50, default 20)&quot;,
+        &quot;description&quot;: &quot;Chronological message history between the viewer and :userId, cursor-paginated (limit 1-50, default 20) | Required Permission: `authenticated`&quot;,
+        &quot;parameters&quot;: [
+          {
+            &quot;name&quot;: &quot;userId&quot;,
+            &quot;in&quot;: &quot;path&quot;,
+            &quot;required&quot;: true,
+            &quot;schema&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;description&quot;: &quot;Target userId identifier&quot;
+          }
+        ],
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful Request&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;example&quot;: {
+                  &quot;success&quot;: true,
+                  &quot;data&quot;: {}
+                }
+              }
+            }
+          },
+          &quot;400&quot;: {
+            &quot;description&quot;: &quot;Invalid payload parameters&quot;
+          },
+          &quot;401&quot;: {
+            &quot;description&quot;: &quot;Missing or expired JWT Bearer token&quot;
+          },
+          &quot;403&quot;: {
+            &quot;description&quot;: &quot;Forbidden - Insufficient permissions&quot;
+          },
+          &quot;422&quot;: {
+            &quot;description&quot;: &quot;Validation error&quot;
+          },
+          &quot;500&quot;: {
+            &quot;description&quot;: &quot;Internal server error&quot;
+          }
+        },
+        &quot;security&quot;: [
+          {
+            &quot;bearerAuth&quot;: []
+          }
+        ]
+      }
+    },
+    &quot;/api/v1/messages/{userId}&quot;: {
+      &quot;post&quot;: {
+        &quot;tags&quot;: [
+          &quot;Messaging&quot;
+        ],
+        &quot;summary&quot;: &quot;Send a message ({ content }, 1-1000 chars) to an existing user; rejects self-messages with 400&quot;,
+        &quot;description&quot;: &quot;Send a message ({ content }, 1-1000 chars) to an existing user; rejects self-messages with 400 | Required Permission: `authenticated`&quot;,
+        &quot;parameters&quot;: [
+          {
+            &quot;name&quot;: &quot;userId&quot;,
+            &quot;in&quot;: &quot;path&quot;,
+            &quot;required&quot;: true,
+            &quot;schema&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;description&quot;: &quot;Target userId identifier&quot;
+          }
+        ],
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful Request&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;example&quot;: {
+                  &quot;success&quot;: true,
+                  &quot;data&quot;: {}
+                }
+              }
+            }
+          },
+          &quot;400&quot;: {
+            &quot;description&quot;: &quot;Invalid payload parameters&quot;
+          },
+          &quot;401&quot;: {
+            &quot;description&quot;: &quot;Missing or expired JWT Bearer token&quot;
+          },
+          &quot;403&quot;: {
+            &quot;description&quot;: &quot;Forbidden - Insufficient permissions&quot;
+          },
+          &quot;422&quot;: {
+            &quot;description&quot;: &quot;Validation error&quot;
+          },
+          &quot;500&quot;: {
+            &quot;description&quot;: &quot;Internal server error&quot;
+          }
+        },
+        &quot;security&quot;: [
+          {
+            &quot;bearerAuth&quot;: []
+          }
+        ],
+        &quot;requestBody&quot;: {
+          &quot;required&quot;: true,
+          &quot;content&quot;: {
+            &quot;application/json&quot;: {
+              &quot;schema&quot;: {
+                &quot;type&quot;: &quot;object&quot;,
+                &quot;example&quot;: {
+                  &quot;exampleField&quot;: &quot;exampleValue&quot;
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    &quot;/api/v1/messages/{userId}/read&quot;: {
+      &quot;patch&quot;: {
+        &quot;tags&quot;: [
+          &quot;Messaging&quot;
+        ],
+        &quot;summary&quot;: &quot;Mark all unread messages from :userId to the viewer as read (sets readAt)&quot;,
+        &quot;description&quot;: &quot;Mark all unread messages from :userId to the viewer as read (sets readAt) | Required Permission: `authenticated`&quot;,
+        &quot;parameters&quot;: [
+          {
+            &quot;name&quot;: &quot;userId&quot;,
+            &quot;in&quot;: &quot;path&quot;,
+            &quot;required&quot;: true,
+            &quot;schema&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;description&quot;: &quot;Target userId identifier&quot;
+          }
+        ],
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful Request&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;example&quot;: {
+                  &quot;success&quot;: true,
+                  &quot;data&quot;: {}
+                }
+              }
+            }
+          },
+          &quot;400&quot;: {
+            &quot;description&quot;: &quot;Invalid payload parameters&quot;
+          },
+          &quot;401&quot;: {
+            &quot;description&quot;: &quot;Missing or expired JWT Bearer token&quot;
+          },
+          &quot;403&quot;: {
+            &quot;description&quot;: &quot;Forbidden - Insufficient permissions&quot;
+          },
+          &quot;422&quot;: {
+            &quot;description&quot;: &quot;Validation error&quot;
+          },
+          &quot;500&quot;: {
+            &quot;description&quot;: &quot;Internal server error&quot;
+          }
+        },
+        &quot;security&quot;: [
+          {
+            &quot;bearerAuth&quot;: []
+          }
+        ],
+        &quot;requestBody&quot;: {
+          &quot;required&quot;: true,
+          &quot;content&quot;: {
+            &quot;application/json&quot;: {
+              &quot;schema&quot;: {
+                &quot;type&quot;: &quot;object&quot;,
+                &quot;example&quot;: {
+                  &quot;exampleField&quot;: &quot;exampleValue&quot;
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    &quot;/api/v1/messages/{id}&quot;: {
+      &quot;delete&quot;: {
+        &quot;tags&quot;: [
+          &quot;Messaging&quot;
+        ],
+        &quot;summary&quot;: &quot;Delete a message by id \u2014 sender or admin only (403 otherwise)&quot;,
+        &quot;description&quot;: &quot;Delete a message by id \u2014 sender or admin only (403 otherwise) | Required Permission: `authenticated`&quot;,
+        &quot;parameters&quot;: [
+          {
+            &quot;name&quot;: &quot;id&quot;,
+            &quot;in&quot;: &quot;path&quot;,
+            &quot;required&quot;: true,
+            &quot;schema&quot;: {
+              &quot;type&quot;: &quot;string&quot;
+            },
+            &quot;description&quot;: &quot;Target id identifier&quot;
+          }
+        ],
+        &quot;responses&quot;: {
+          &quot;200&quot;: {
+            &quot;description&quot;: &quot;Successful Request&quot;,
+            &quot;content&quot;: {
+              &quot;application/json&quot;: {
+                &quot;example&quot;: {
+                  &quot;success&quot;: true,
+                  &quot;data&quot;: {}
+                }
+              }
+            }
+          },
+          &quot;400&quot;: {
+            &quot;description&quot;: &quot;Invalid payload parameters&quot;
+          },
+          &quot;401&quot;: {
+            &quot;description&quot;: &quot;Missing or expired JWT Bearer token&quot;
+          },
+          &quot;403&quot;: {
+            &quot;description&quot;: &quot;Forbidden - Insufficient permissions&quot;
+          },
+          &quot;422&quot;: {
+            &quot;description&quot;: &quot;Validation error&quot;
+          },
+          &quot;500&quot;: {
+            &quot;description&quot;: &quot;Internal server error&quot;
+          }
+        },
+        &quot;security&quot;: [
+          {
+            &quot;bearerAuth&quot;: []
+          }
+        ]
+      }
     }
   },
   &quot;components&quot;: {
@@ -3962,7 +4389,7 @@ flowchart TB
       },
       &quot;PaginationQuery&quot;: {
         &quot;type&quot;: &quot;object&quot;,
-        &quot;description&quot;: &quot;?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed and /:username/posts&quot;
+        &quot;description&quot;: &quot;?limit (1-50, default 20) and ?before (ISO date cursor on createdAt) accepted by /posts, /posts/feed, /:username/posts and /messages/:userId&quot;
       },
       &quot;Comment&quot;: {
         &quot;type&quot;: &quot;object&quot;,
@@ -3975,6 +4402,14 @@ flowchart TB
       &quot;FollowList&quot;: {
         &quot;type&quot;: &quot;object&quot;,
         &quot;description&quot;: &quot;Array of up to 100 public user summaries from /:username/followers or /:username/following&quot;
+      },
+      &quot;Message&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;description&quot;: &quot;id, sender and recipient (populated username/displayName/avatarUrl), content (&lt;= 1000), readAt (Date or null), timestamps&quot;
+      },
+      &quot;ConversationSummary&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;description&quot;: &quot;{ peer, lastMessage, unreadCount } returned by GET /messages/conversations, sorted by lastMessage.createdAt desc&quot;
       },
       &quot;ErrorResponse&quot;: {
         &quot;type&quot;: &quot;object&quot;,
@@ -3996,9 +4431,9 @@ flowchart TB
 
         <div class="stats" style="margin-bottom: 20px;">
             <div class="stat"><div class="stat-num">3</div><div class="stat-lbl">Security Scopes / Slugs</div></div>
-            <div class="stat"><div class="stat-num">27</div><div class="stat-lbl">Authenticated Endpoints</div></div>
+            <div class="stat"><div class="stat-num">32</div><div class="stat-lbl">Authenticated Endpoints</div></div>
             <div class="stat"><div class="stat-num">4</div><div class="stat-lbl">Public Endpoints</div></div>
-            <div class="stat"><div class="stat-num">3</div><div class="stat-lbl">Object-Level Checks</div></div>
+            <div class="stat"><div class="stat-num">4</div><div class="stat-lbl">Object-Level Checks</div></div>
             <div class="stat"><div class="stat-num">3</div><div class="stat-lbl">Mapped Scope Groups</div></div>
         </div>
 
@@ -4029,12 +4464,12 @@ flowchart TB
                     <span class="tag tp">Users &amp; Auth • SYSTEM SCOPE</span>
                 </div>
                 <div style="margin-top: 8px; font-size: 13px;">
-                    <strong>Protected Endpoints (19):</strong> <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/me</code> &nbsp; <span class="method PATCH">PATCH</span> <code style="font-size:12px">/api/v1/users/me</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/users/:username/follow</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/users/:username/follow</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/followers</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/following</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/feed</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts/:id/likes</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id/likes</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/:id/comments</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts/:id/comments</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id/comments/:commentId</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; <span class="method PATCH">PATCH</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; 
+                    <strong>Protected Endpoints (24):</strong> <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/me</code> &nbsp; <span class="method PATCH">PATCH</span> <code style="font-size:12px">/api/v1/users/me</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/users/:username/follow</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/users/:username/follow</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/followers</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/following</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/users/:username</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/feed</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts/:id/likes</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id/likes</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/:id/comments</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/posts/:id/comments</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id/comments/:commentId</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; <span class="method PATCH">PATCH</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/posts/:id</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/messages/conversations</code> &nbsp; <span class="method GET">GET</span> <code style="font-size:12px">/api/v1/messages/:userId</code> &nbsp; <span class="method POST">POST</span> <code style="font-size:12px">/api/v1/messages/:userId</code> &nbsp; <span class="method PATCH">PATCH</span> <code style="font-size:12px">/api/v1/messages/:userId/read</code> &nbsp; <span class="method DELETE">DELETE</span> <code style="font-size:12px">/api/v1/messages/:id</code> &nbsp; 
                 </div>
                 <div style="margin-top: 6px; font-size: 12px; color: var(--muted);">
-                    <strong>Scope Target:</strong> <span class="tag tb">Feed page (/feed)</span>, <span class="tag tb">Explore page (/explore)</span>, <span class="tag tb">Profile page (/profile/:username)</span>, <span class="tag tb">Post detail (/post/:id)</span> <span class="tag tp" title="Some endpoints add an object-level check">&#128270; object-level</span>
+                    <strong>Scope Target:</strong> <span class="tag tb">Feed page (/feed)</span>, <span class="tag tb">Explore page (/explore)</span>, <span class="tag tb">Profile page (/profile/:username)</span>, <span class="tag tb">Post detail (/post/:id)</span>, <span class="tag tb">Messages page (/messages)</span> <span class="tag tp" title="Some endpoints add an object-level check">&#128270; object-level</span>
                 </div>
-                <div style="margin-top: 6px; font-size: 12px; color: var(--muted);"><strong>Raw expressions:</strong><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">comment.author === req.user._id || req.user.role === &#x27;admin&#x27;</div><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">post.author === req.user._id (controller returns 403 otherwise)</div><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">post.author === req.user._id || req.user.role === &#x27;admin&#x27;</div></div>
+                <div style="margin-top: 6px; font-size: 12px; color: var(--muted);"><strong>Raw expressions:</strong><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">comment.author === req.user._id || req.user.role === &#x27;admin&#x27;</div><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">post.author === req.user._id (controller returns 403 otherwise)</div><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">post.author === req.user._id || req.user.role === &#x27;admin&#x27;</div><div style="font-family:var(--font-code); font-size:11px; color:var(--muted); margin-top:4px;">message.sender === req.user._id || req.user.role === &#x27;admin&#x27;</div></div>
             </div>
 
             <div class="perm-card">
